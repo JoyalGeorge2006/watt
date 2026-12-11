@@ -1,5 +1,7 @@
 package com.joyalgeorge.watt.ui.theme
 
+import com.joyalgeorge.watt.data.ThemeChoice
+
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.toArgb
 
@@ -35,3 +37,14 @@ fun amberPalette(dark: Boolean): OverlayPalette = overlayPalette(if (dark) WattD
  */
 fun resolvedOverlayPalette(current: ColorScheme?, dark: Boolean): OverlayPalette =
     if (current != null) overlayPalette(current) else amberPalette(dark)
+
+/**
+ * The same resolution, but the fallback follows the user's theme choice rather than the system's
+ * light or dark setting, so a service restarted from boot comes back in AMOLED or Amber as chosen.
+ */
+fun resolvedOverlayPalette(
+    current: ColorScheme?,
+    theme: ThemeChoice,
+    systemDark: Boolean,
+): OverlayPalette =
+    if (current != null) overlayPalette(current) else overlayPalette(schemeForChoice(theme, systemDark))

@@ -183,7 +183,7 @@ class OverlayService : Service() {
      * has them. Amber for the system's light or dark setting is the fallback before the app has drawn
      * anything in this process, which is the only case where the overlay has no scheme to follow.
      */
-    private fun palette() = resolvedOverlayPalette(WattScheme.current, isDark())
+    private fun palette() = resolvedOverlayPalette(WattScheme.current, WattApp.from(this).prefs.theme, isDark())
 
     private fun isDark(): Boolean {
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
