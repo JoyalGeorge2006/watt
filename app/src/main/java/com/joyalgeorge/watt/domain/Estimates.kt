@@ -90,6 +90,8 @@ object Estimates {
         var offPct = 0.0
         var offHours = 0.0
         val intervalRates = mutableListOf<Double>()
+        val onRates = mutableListOf<Double>()
+        val offRates = mutableListOf<Double>()
         for (i in 1 until window.size) {
             val a = window[i - 1]
             val b = window[i]
@@ -106,26 +108,87 @@ object Estimates {
                 offPct += drop
                 offHours += hours
             }
-            if (hours >= 0.05) intervalRates += drop / hours
+            if (hours >= 0.05) {
+                val rate = drop / hours
+                intervalRates += rate
+                if (a.screenOn) onRates += rate else offRates += rate
+            }
         }
         val overallPct = onPct + offPct
         val overallHours = onHours + offHours
         val overall = if (overallHours > 0.05) overallPct / overallHours else null
-        val spread = if (intervalRates.size >= 3) {
-            val mean = intervalRates.average()
-            if (mean > 0) {
-                val sd = sqrt(intervalRates.sumOf { (it - mean) * (it - mean) } / (intervalRates.size - 1))
-                sd / mean
-            } else null
-        } else null
         return DrainRates(
             screenOn = if (onHours > 0.05) onPct / onHours else null,
             screenOff = if (offHours > 0.05) offPct / offHours else null,
             overall = overall,
             hoursObserved = overallHours,
-            relativeSpread = spread,
+            relativeSpread = relativeSpread(intervalRates),
+            onIntervals = onRates.size,
+            offIntervals = offRates.size,
+            intervals = intervalRates.size,
+            onSpread = relativeSpread(onRates),
+            offSpread = relativeSpread(offRates),
+            onHours = onHours,
+            offHours = offHours,
         )
     }
+
+    /** Spread of measured interval rates around their mean, as a share of it. Null under three. */
+    fun relativeSpread(values: List<Double>): Double? {
+        if (values.size < 3) return null
+        val mean = values.average()
+        if (mean <= 0) return null
+        val sd = sqrt(values.sumOf { (it - mean) * (it - mean) } / (values.size - 1))
+        return sd / mean
+    }
+
+    /**
+     * The confidence beside time left: how many drain readings it was measured over, and how far
+     * apart those readings were.
+     */
+    fun timeLeftConfidence(rates: DrainRates): EstimateConfidence? {
+        if (rates.overall == null) return null
+        return EstimateConfidence.of(
+            samples = rates.intervals,
+            spreadPct = rates.relativeSpread?.times(100.0),
+            basis = "${rates.intervals} readings over ${hoursLabel(rates.hoursObserved)}",
+        )
+    }
+
+    /** The confidence beside one drain rate: its own readings, its own spread. */
+    fun drainConfidence(
+        rate: Double?,
+        intervals: Int,
+        spread: Double?,
+        hours: Double,
+    ): EstimateConfidence? {
+        if (rate == null) return null
+        return EstimateConfidence.of(
+            samples = intervals,
+            spreadPct = spread?.times(100.0),
+            basis = "$intervals readings over ${hoursLabel(hours)}",
+        )
+    }
+
+    /**
+     * The confidence beside the years-to-80 projection. It is a projection from measured capacity,
+     * so it counts the cycles of history behind it and inherits the capacity figure's spread.
+     */
+    fun yearsConfidence(cyclesUsed: Double?, capacityErrorPct: Double?): EstimateConfidence? {
+        if (cyclesUsed == null) return null
+        val cycles = cyclesUsed.toInt()
+        if (cycles < 5) return null
+        return EstimateConfidence.of(
+            samples = cycles,
+            spreadPct = capacityErrorPct,
+            basis = "$cycles cycles of history",
+        )
+    }
+
+    /** "4.5 h" or "40 min": the measured time a confidence figure was counted over. */
+    fun hoursLabel(hours: Double): String =
+        if (hours >= 1.0) String.format(java.util.Locale.US, "%.1f h", hours)
+        else "${(hours * 60).toInt()} min"
 
     fun timeLeft(level: Int, rates: DrainRates): TimeLeft? {
         val rate = rates.overall ?: return null
@@ -168,21 +231,6 @@ object Estimates {
         val awake = last.uptimeMs - first.uptimeMs
         if (elapsed <= 0 || awake < 0) return null
         return DeepSleep(asleepMs = elapsed - awake, windowMs = elapsed)
-    }
-
-    /**
-     * Minutes to full, learned from past sessions that actually finished: their measured charge
-     * rate above the current level. Null until a session has been recorded.
-     */
-    fun chargeRemaining(sessions: List<ChargeSession>, level: Int): ChargeEstimate? {
-        if (level >= 100) return ChargeEstimate(0.0, 0)
-        val rates = sessions
-            .filter { it.reachedFull && it.gainedPct >= MIN_SESSION_GAIN_PCT && it.durationMin > 0 }
-            .map { it.gainedPct.toDouble() / it.durationMin.toDouble() }
-            .filter { it > 0 }
-        if (rates.isEmpty()) return null
-        val rate = median(rates) ?: return null
-        return ChargeEstimate((100 - level) / rate, rates.size)
     }
 
     /** Years until the pack reaches 80% of design, at the loss rate this phone has shown. */

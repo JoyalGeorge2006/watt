@@ -68,11 +68,17 @@ data class DrainRates(
     val overall: Double?,
     val hoursObserved: Double,
     val relativeSpread: Double?,
+    /** Measured intervals behind each figure, which is what a confidence level counts. */
+    val onIntervals: Int = 0,
+    val offIntervals: Int = 0,
+    val intervals: Int = 0,
+    val onSpread: Double? = null,
+    val offSpread: Double? = null,
+    val onHours: Double = 0.0,
+    val offHours: Double = 0.0,
 )
 
 data class TimeLeft(val minutes: Double, val errorMinutes: Double?)
-
-data class ChargeEstimate(val minutes: Double, val sessionCount: Int)
 
 data class DeepSleep(val asleepMs: Long, val windowMs: Long) {
     val fraction: Double? get() = if (windowMs > 0) asleepMs.toDouble() / windowMs else null

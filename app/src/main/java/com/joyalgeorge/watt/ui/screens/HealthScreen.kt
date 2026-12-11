@@ -14,15 +14,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.joyalgeorge.watt.domain.Confidence
+import com.joyalgeorge.watt.domain.EstimateConfidence
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.Caption
+import com.joyalgeorge.watt.ui.components.ConfidenceLine
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
 import com.joyalgeorge.watt.ui.components.PlatformHealthCard
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.TrendChart
+import com.joyalgeorge.watt.ui.components.UnmeasuredValue
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -70,13 +73,14 @@ fun HealthScreen(
                             right = "",
                         )
                         Spacer(Modifier.height(12.dp))
-                        val error = ui.capacityErrorPct
-                        val confidence = confidenceLabel(ui.capacityConfidence)
-                        if (error != null && confidence != null) {
-                            PillChip(
-                                text = String.format(Locale.US, "± %.1f%% · %s", error, confidence),
+                        val capacityConfidence = ui.capacityConfidence?.let {
+                            EstimateConfidence(
+                                level = it,
+                                spreadPct = ui.capacityErrorPct,
+                                basis = ui.capacityBasis ?: "",
                             )
                         }
+                        ConfidenceLine(capacityConfidence)
                         Spacer(Modifier.height(12.dp))
                         val cycles = Format.cycles(ui.cyclesUsed)
                         if (ui.lostPct != null && cycles != null) {
@@ -87,16 +91,8 @@ fun HealthScreen(
                             NotMeasured("Capacity is measured from charges that moved at least 15%.")
                         }
                     } else {
-                        Text(
-                            text = "Not measured",
-                            style = MaterialTheme.typography.displayMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        WavyBar(progress = 0f)
-                        Spacer(Modifier.height(14.dp))
-                        NotMeasured(
-                            text = if (ui.designMah == null) {
+                        UnmeasuredValue(
+                            reason = if (ui.designMah == null) {
                                 "This phone does not report a design capacity, so health cannot be stated as a " +
                                     "percentage. Set it in Settings and Watt will compare its own measurements to it."
                             } else {
@@ -104,6 +100,8 @@ fun HealthScreen(
                                     "counter across a charge that adds at least 15%."
                             },
                         )
+                        Spacer(Modifier.height(14.dp))
+                        WavyBar(progress = 0f)
                     }
                 }
             }
@@ -140,6 +138,10 @@ fun HealthScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                        if (ui.yearsConfidence != null) {
+                            Spacer(Modifier.height(10.dp))
+                            ConfidenceLine(ui.yearsConfidence)
+                        }
                         Spacer(Modifier.height(8.dp))
                         val cycles = Format.cycles(ui.cyclesUsed)
                         NotMeasured(
@@ -164,12 +166,6 @@ fun HealthScreen(
 private fun trimCycles(value: String): String =
     if (value.endsWith(".00")) value.dropLast(3) else value
 
-private fun confidenceLabel(confidence: Confidence?): String? = when (confidence) {
-    Confidence.HIGH -> "high confidence"
-    Confidence.MEDIUM -> "medium confidence"
-    Confidence.LOW -> "low confidence"
-    null -> null
-}
 
 private fun verdict(ui: WattUi): String {
     val lost = ui.lostPct

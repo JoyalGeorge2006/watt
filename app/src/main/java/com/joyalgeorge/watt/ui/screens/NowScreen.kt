@@ -23,9 +23,11 @@ import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.ChargeAlarmCard
+import com.joyalgeorge.watt.ui.components.ConfidenceLine
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.UnmeasuredValue
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -70,10 +72,9 @@ fun NowScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
-                        Text(
-                            text = "Not measured",
-                            style = MaterialTheme.typography.displayMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        UnmeasuredValue(
+                            reason = "Time left needs a discharge it has measured: a rate and the hours " +
+                                "it was measured over.",
                         )
                     }
                     Spacer(Modifier.height(16.dp))
@@ -83,9 +84,9 @@ fun NowScreen(
                         left = if (ui.level != null) "${ui.level}% left" else "Level not reported",
                         right = Format.mah(ui.counterMah) ?: "Charge counter not reported",
                     )
-                    if (ui.timeLeftErrorMin != null) {
+                    if (ui.timeLeftConfidence != null) {
                         Spacer(Modifier.height(12.dp))
-                        PillChip(text = "± ${Format.duration(ui.timeLeftErrorMin)?.replace(" hr ", "h ")?.replace(" min", "m")}")
+                        ConfidenceLine(ui.timeLeftConfidence)
                     }
                     Spacer(Modifier.height(12.dp))
                     val rate = Format.rate(ui.drainScreenOn)
@@ -121,11 +122,20 @@ fun NowScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 val minutes = Format.duration(ui.minutesToFull)
+                                val level = ui.level
                                 Text(
-                                    text = "$minutes from ${ui.level ?: 0}% on your usual charger",
+                                    text = if (level != null) {
+                                        "$minutes from $level% on ${ui.minutesToFullSource ?: "your charger"}"
+                                    } else {
+                                        "$minutes on ${ui.minutesToFullSource ?: "your charger"}"
+                                    },
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (ui.minutesToFullConfidence != null) {
+                                    Spacer(Modifier.height(10.dp))
+                                    ConfidenceLine(ui.minutesToFullConfidence)
+                                }
                             } else {
                                 Text(
                                     text = "Time to full not measured",

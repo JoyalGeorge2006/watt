@@ -210,9 +210,9 @@ fun ChargeCurveCard(ui: WattUi, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(10.dp))
         val minutes = ui.minutesToFull
         if (minutes == null) {
-            NotMeasured(
-                "Not measured yet. Watt learns this from its own recorded charges, so it needs a charge " +
-                    "that finished on this charger.",
+            UnmeasuredValue(
+                reason = "Watt learns this from its own recorded charges, so it needs a charge that " +
+                    "finished on this charger.",
             )
         } else if (minutes <= 0.0) {
             Text(
@@ -228,6 +228,10 @@ fun ChargeCurveCard(ui: WattUi, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.displayMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            if (ui.minutesToFullConfidence != null) {
+                Spacer(Modifier.height(10.dp))
+                ConfidenceLine(ui.minutesToFullConfidence)
+            }
             Spacer(Modifier.height(6.dp))
             val charges = ui.chargeSessionsLearned
             NotMeasured(

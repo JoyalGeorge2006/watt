@@ -5,6 +5,7 @@ import com.joyalgeorge.watt.domain.AppAttribution
 import com.joyalgeorge.watt.domain.ChargeCurve
 import com.joyalgeorge.watt.domain.ChargerKey
 import com.joyalgeorge.watt.domain.CurveSource
+import com.joyalgeorge.watt.domain.EstimateConfidence
 import com.joyalgeorge.watt.domain.Estimates
 import com.joyalgeorge.watt.domain.Sample
 import com.joyalgeorge.watt.ui.CurvePoint
@@ -104,6 +105,13 @@ class Repository(
 
             timeLeftMin = timeLeft?.minutes,
             timeLeftErrorMin = timeLeft?.errorMinutes,
+            timeLeftConfidence = Estimates.timeLeftConfidence(rates),
+            drainOnConfidence = Estimates.drainConfidence(
+                rates.screenOn, rates.onIntervals, rates.onSpread, rates.onHours,
+            ),
+            drainOffConfidence = Estimates.drainConfidence(
+                rates.screenOff, rates.offIntervals, rates.offSpread, rates.offHours,
+            ),
             drainScreenOn = rates.screenOn,
             drainScreenOff = rates.screenOff,
             drainOverall = rates.overall,
@@ -113,6 +121,9 @@ class Repository(
             capacityMah = capacity?.mah,
             capacityErrorPct = capacity?.errorPct,
             capacityConfidence = capacity?.confidence,
+            capacityBasis = capacity?.let {
+                "${it.sampleCount} ${if (it.sampleCount == 1) "charge" else "charges"} moved at least 15%"
+            },
             designMah = design,
             designFromPhone = override == null && designFromPhone != null,
             lostPct = lostPct,
@@ -120,12 +131,14 @@ class Repository(
             ratedCycles = prefs.ratedCycles,
             trend = Estimates.capacityTrend(sessions),
             yearsTo80 = yearsTo80,
+            yearsConfidence = Estimates.yearsConfidence(cycles, capacity?.errorPct),
             chargesPerMonth = chargesPerMonth,
 
             minutesToFull = chargeEstimate?.minutes,
             fullByTs = chargeEstimate?.let { now + (it.minutes * 60_000).roundToLong() },
             chargeSessionsLearned = chargeEstimate?.sessions ?: 0,
             minutesToFullSource = chargeEstimate?.let { sourceLabel(it.source) },
+            minutesToFullConfidence = chargeEstimate?.let { ChargeCurve.confidence(it) },
 
             hourlyDrain = Estimates.hourlyDrain(samples, now),
             deepSleep = deepSleep,

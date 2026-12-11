@@ -173,4 +173,21 @@ object ChargeCurve {
 
     private fun worse(a: CurveSource, b: CurveSource): CurveSource =
         if (a.ordinal >= b.ordinal) a else b
+
+    /**
+     * The confidence beside time to full: the charges the bands were learned from, and one level
+     * down whenever the figure had to borrow measurements from another charger.
+     */
+    fun confidence(estimate: CurveEstimate): EstimateConfidence? {
+        val basis = when (estimate.source) {
+            CurveSource.THIS_CHARGER ->
+                "${estimate.sessions} ${if (estimate.sessions == 1) "charge" else "charges"} on this charger"
+            CurveSource.ANY_CHARGER ->
+                "${estimate.sessions} ${if (estimate.sessions == 1) "charge" else "charges"}, some on other chargers"
+            CurveSource.OVERALL_RATE ->
+                "${estimate.sessions} ${if (estimate.sessions == 1) "charge" else "charges"}, one measured rate"
+        }
+        val base = EstimateConfidence.of(estimate.sessions, null, basis) ?: return null
+        return if (estimate.source == CurveSource.THIS_CHARGER) base else base.demoted()
+    }
 }
