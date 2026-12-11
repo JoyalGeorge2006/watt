@@ -26,3 +26,12 @@ fun overlayPalette(scheme: ColorScheme): OverlayPalette = OverlayPalette(
 
 /** The Amber schemes Watt ships with, for the service that draws without a Compose context. */
 fun amberPalette(dark: Boolean): OverlayPalette = overlayPalette(if (dark) WattDark else WattLight)
+
+/**
+ * The palette an overlay draws with. The scheme the app has published wins, so an overlay follows the
+ * same colours as the screens, a wallpaper-derived scheme included. Only before the app has drawn
+ * anything in this process - the service restarted from boot, say - does it fall back to Amber for
+ * the system's light or dark setting.
+ */
+fun resolvedOverlayPalette(current: ColorScheme?, dark: Boolean): OverlayPalette =
+    if (current != null) overlayPalette(current) else amberPalette(dark)

@@ -1,5 +1,6 @@
 package com.joyalgeorge.watt.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -154,6 +155,28 @@ fun WattTheme(theme: ThemeChoice, content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider {
-        MaterialTheme(colorScheme = colors, typography = WattTypography, content = content)
+        MaterialTheme(colorScheme = colors, typography = WattTypography) {
+            // Publish the scheme that is actually in effect, so anything drawing outside a
+            // composition - the overlay service owns a window of its own - follows the same colours
+            // as every screen, a wallpaper-derived scheme included.
+            val active = MaterialTheme.colorScheme
+            SideEffect { WattScheme.publish(active) }
+            content()
+        }
+    }
+}
+
+/**
+ * The colour scheme the app is drawing with right now. The overlay service draws in a window of its
+ * own, outside any composition, so it reads the scheme here instead of keeping a second copy of the
+ * app's colours that could drift from the screens.
+ */
+object WattScheme {
+    @Volatile
+    var current: ColorScheme? = null
+        private set
+
+    fun publish(scheme: ColorScheme) {
+        current = scheme
     }
 }

@@ -28,7 +28,8 @@ import com.joyalgeorge.watt.domain.OverlayText
 import com.joyalgeorge.watt.overlay.OverlayChipView
 import com.joyalgeorge.watt.overlay.OverlayReadings
 import com.joyalgeorge.watt.overlay.chipState
-import com.joyalgeorge.watt.ui.theme.amberPalette
+import com.joyalgeorge.watt.ui.theme.WattScheme
+import com.joyalgeorge.watt.ui.theme.resolvedOverlayPalette
 
 /**
  * Draws the overlays the user switched on in the menu. Each figure is re-read from the phone on
@@ -177,7 +178,12 @@ class OverlayService : Service() {
         return params
     }
 
-    private fun palette() = amberPalette(isDark())
+    /**
+     * The scheme the app is drawing with, so the overlay follows the wallpaper colours when the app
+     * has them. Amber for the system's light or dark setting is the fallback before the app has drawn
+     * anything in this process, which is the only case where the overlay has no scheme to follow.
+     */
+    private fun palette() = resolvedOverlayPalette(WattScheme.current, isDark())
 
     private fun isDark(): Boolean {
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

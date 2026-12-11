@@ -8,7 +8,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.joyalgeorge.watt.ui.render.DynamicStandIn
 import com.joyalgeorge.watt.ui.theme.WattDark
 import com.joyalgeorge.watt.ui.theme.WattLight
+import com.joyalgeorge.watt.ui.theme.amberPalette
 import com.joyalgeorge.watt.ui.theme.overlayPalette
+import com.joyalgeorge.watt.ui.theme.resolvedOverlayPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,6 +71,19 @@ class OverlayPaletteTest {
         val dynamic = overlayPalette(DynamicStandIn)
         assertTrue(amber.container != dynamic.container)
         assertTrue(amber.accent != dynamic.accent)
+    }
+
+    @Test
+    fun anOverlayTakesTheSchemeTheAppPublished() {
+        val published = resolvedOverlayPalette(DynamicStandIn, dark = false)
+        assertEquals(overlayPalette(DynamicStandIn), published)
+        assertTrue("the overlay kept amber after the app published another scheme", published != amberPalette(false))
+    }
+
+    @Test
+    fun beforeTheAppHasDrawnTheOverlayFallsBackToAmberForTheSystemSetting() {
+        assertEquals(amberPalette(true), resolvedOverlayPalette(null, dark = true))
+        assertEquals(amberPalette(false), resolvedOverlayPalette(null, dark = false))
     }
 
     private fun contrast(foreground: Int, background: Int): Double {
