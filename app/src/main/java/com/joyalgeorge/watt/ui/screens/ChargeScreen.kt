@@ -30,14 +30,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.ChargeAlarmCard
+import com.joyalgeorge.watt.ui.components.LiveReadingsCard
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.SplitAction
 import com.joyalgeorge.watt.ui.components.StatBlock
+import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -60,7 +63,10 @@ fun ChargeScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -71,11 +77,15 @@ fun ChargeScreen(
                 )
             }
             item {
+                LiveReadingsCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
+            }
+            item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     ChargeAlarmCard(
                         threshold = ui.alarmThreshold,
                         quietStart = ui.quietStart,
                         quietEnd = ui.quietEnd,
+                        level = ui.level,
                         onThresholdChange = onThresholdChange,
                     )
                 }
@@ -91,9 +101,9 @@ fun ChargeScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            val ah = ui.energyAddedAh
-                            if (ah != null) {
-                                StatBlock("Energy added", String.format(Locale.US, "%.1f", ah), "Ah")
+                            val energy = Format.energyTotal(ui.energyAddedAh, ui.energyAddedPct, ui.units)
+                            if (energy != null) {
+                                StatBlock("Energy added", energy.first, energy.second)
                             } else {
                                 StatBlock("Energy added", "—")
                             }
@@ -107,6 +117,11 @@ fun ChargeScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Caption(
+                        left = "Full charges counts charges that reached 95% or more, in the last 30 days.",
+                        right = "",
+                    )
                     if (ui.sessions.isEmpty()) {
                         Spacer(Modifier.height(10.dp))
                         NotMeasured("Not measured yet. These totals come from recorded charge sessions.")
@@ -125,8 +140,24 @@ fun ChargeScreen(
                         NotMeasured("No charge session recorded yet.")
                     } else {
                         ui.sessions.forEachIndexed { index, session ->
-                            SessionListRow(session = session, onClick = { onOpenSession(session) })
+                            SessionListRow(session = session, units = ui.units, onClick = { onOpenSession(session) })
                             if (index < ui.sessions.lastIndex) RowDivider()
+                        }
+                    }
+                }
+            }
+            if (ui.dischargeSessions.isNotEmpty()) {
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel(
+                            text = "Discharged",
+                            trailing = "${ui.dischargeSessions.size} session" +
+                                (if (ui.dischargeSessions.size == 1) "" else "s"),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        ui.dischargeSessions.forEachIndexed { index, row ->
+                            DischargeListRow(row = row, units = ui.units)
+                            if (index < ui.dischargeSessions.lastIndex) RowDivider()
                         }
                     }
                 }
@@ -177,7 +208,7 @@ private fun ExportButtons(
 }
 
 @Composable
-fun SessionListRow(session: SessionRow, onClick: () -> Unit) {
+fun SessionListRow(session: SessionRow, units: Units, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -193,7 +224,7 @@ fun SessionListRow(session: SessionRow, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             val parts = buildList {
-                session.addedMah?.let { add(Format.mah(it) ?: "") }
+                Format.charge(session.addedMah, session.capacityMah, units)?.let { add(it) }
                 add(Format.durationShort(session.durationMin))
                 session.cycles?.let { add("${String.format(Locale.US, "%.2f", it)} cycles") }
             }
@@ -228,3 +259,41 @@ fun SessionExportAction(
 
 @Composable
 fun Spacer8() = Spacer(Modifier.width(8.dp))
+
+/** One stretch off the charger: when, how far it fell, what it cost, and the split by screen state. */
+@Composable
+fun DischargeListRow(row: com.joyalgeorge.watt.ui.DischargeRow, units: Units) {
+    Column(modifier = Modifier.padding(vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = Format.dayClock(row.startTs),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${row.startLevel}% to ${row.endLevel}%",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = listOfNotNull(
+                "${row.droppedPct}% used",
+                Format.durationShort(row.durationMin),
+                row.usedMah?.let { Format.charge(it, null, units) ?: Format.mah(it) },
+            ).joinToString(" \u00b7 "),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (row.minutesOn > 0.0 || row.minutesOff > 0.0) {
+            Text(
+                text = "Screen on ${Format.durationCompact(row.minutesOn.toLong())} \u00b7 " +
+                    "off ${Format.durationCompact(row.minutesOff.toLong())}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

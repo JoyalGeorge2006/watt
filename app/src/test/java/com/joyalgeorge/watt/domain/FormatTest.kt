@@ -65,4 +65,11 @@ class FormatTest {
         assertEquals("12p", Format.hourLabel(12))
         assertEquals("6p", Format.hourLabel(18))
     }
+
+    @Test
+    fun capacityShareKeepsOneDenominatorPerUnitMode() {
+        assertEquals("4,182 mAh", Format.capacityShare(4_182.0, 4_355.0, Units.MILLIAMP))
+        assertEquals("96% of design", Format.capacityShare(4_182.0, 4_355.0, Units.PERCENT))
+        assertNull(Format.capacityShare(4_182.0, null, Units.PERCENT))
+    }
 }

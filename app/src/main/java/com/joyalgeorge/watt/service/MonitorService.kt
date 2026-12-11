@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.joyalgeorge.watt.MainActivity
@@ -18,20 +20,32 @@ import com.joyalgeorge.watt.R
 import com.joyalgeorge.watt.WattApp
 import com.joyalgeorge.watt.domain.QuietHours
 import com.joyalgeorge.watt.domain.Sample
+import com.joyalgeorge.watt.domain.SamplingPolicy
 import java.util.Calendar
+import kotlin.concurrent.thread
 
 /**
  * Records battery samples while the app is installed so every figure has a measurement behind it.
- * Silent, low-importance notification; no network.
+ * A sample lands every 20 seconds on a charger and every 30 off it, plus one on every plug or screen
+ * change. Silent, low-importance notification; no network.
  */
 class MonitorService : Service() {
 
     private lateinit var app: WattApp
+    private val handler = Handler(Looper.getMainLooper())
     private var receiver: BroadcastReceiver? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    private var lastStored: Sample? = null
     private var lastPersistTs = 0L
-    private var lastPlugged = -1
     private var lastPruneTs = 0L
     private var alarmFiredThisSession = false
+
+    private val tick = object : Runnable {
+        override fun run() {
+            handleSample()
+            handler.postDelayed(this, SamplingPolicy.CHARGING_INTERVAL_MS / 2)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,52 +53,66 @@ class MonitorService : Service() {
         super.onCreate()
         app = WattApp.from(this)
         startForeground(NOTIFICATION_ID, buildNotification())
-        register()
+        thread {
+            lastStored = runCatching { app.db.lastSample() }.getOrNull()
+            lastPersistTs = lastStored?.ts ?: 0L
+        }
+        registerReceivers()
+        handler.post(tick)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (receiver == null) register()
+        if (receiver == null) registerReceivers()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(tick)
         receiver?.let { runCatching { unregisterReceiver(it) } }
+        screenReceiver?.let { runCatching { unregisterReceiver(it) } }
         receiver = null
+        screenReceiver = null
         super.onDestroy()
     }
 
-    private fun register() {
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+    private fun registerReceivers() {
+        val battery = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) = handleSample()
+        }
+        val screen = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) = handleSample()
+        }
+        val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }
-        val r = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                handleSample()
-            }
+        val screenFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
-        receiver = r
-        runCatching { registerReceiver(r, filter) }
+        receiver = battery
+        screenReceiver = screen
+        runCatching { registerReceiver(battery, batteryFilter) }
+        runCatching { registerReceiver(screen, screenFilter) }
     }
 
+    @Synchronized
     private fun handleSample() {
         val sample = app.reader.snapshot() ?: return
-        val now = sample.ts
-        val pluggedChanged = sample.plugged != lastPlugged
-        if (pluggedChanged && sample.plugged == 0) alarmFiredThisSession = false
-        val throttle = if (sample.plugged != 0) 4 * 60_000L else 14 * 60_000L
-        val shouldPersist = pluggedChanged ||
-            lastPersistTs == 0L ||
-            now - lastPersistTs >= throttle
-        if (shouldPersist) {
-            lastPersistTs = now
-            lastPlugged = sample.plugged
-            runCatching { app.db.insert(sample) }
+        val previous = lastStored
+        if (previous != null && previous.plugged != 0 && sample.plugged == 0) {
+            alarmFiredThisSession = false
         }
-        if (now - lastPruneTs > 6 * 3_600_000L) {
-            lastPruneTs = now
-            val cutoff = now - 120L * 24 * 3_600_000L
-            runCatching { app.db.prune(cutoff) }
+        if (SamplingPolicy.shouldPersist(previous, sample, lastPersistTs)) {
+            lastPersistTs = sample.ts
+            lastStored = sample
+            thread { runCatching { app.db.insert(sample) } }
+        }
+        if (sample.ts - lastPruneTs > 6 * 3_600_000L) {
+            lastPruneTs = sample.ts
+            val cutoff = sample.ts - 120L * 24 * 3_600_000L
+            thread { runCatching { app.db.prune(cutoff) } }
         }
         checkAlarm(sample)
     }

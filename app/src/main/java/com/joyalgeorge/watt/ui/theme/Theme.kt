@@ -1,18 +1,27 @@
 package com.joyalgeorge.watt.ui.theme
 
+import android.content.Context
+import android.os.Build
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.joyalgeorge.watt.data.Appearance
 import com.joyalgeorge.watt.data.ThemeChoice
 
 private val Accent = Color(0xFFFFCF70)
@@ -135,14 +144,68 @@ private val WattTypography = Typography(
     ),
 )
 
+/**
+ * The colours that carry meaning rather than style: a good reading, a warm one, a hot one. They are
+ * not taken from the wallpaper, because a green that means "fine" must stay green; they are picked
+ * per brightness so they hold up on any wallpaper-derived surface.
+ */
+data class WattSemanticColors(
+    val good: Color,
+    val warn: Color,
+    val hot: Color,
+)
+
+private val DarkSemantic = WattSemanticColors(
+    good = Color(0xFF9BD48B),
+    warn = Color(0xFFF2C463),
+    hot = Color(0xFFEF8A7B),
+)
+
+private val LightSemantic = WattSemanticColors(
+    good = Color(0xFF2E6B32),
+    warn = Color(0xFF8A5300),
+    hot = Color(0xFFB3261E),
+)
+
+val LocalWattColors = staticCompositionLocalOf { DarkSemantic }
+
+fun semanticColorsFor(dark: Boolean): WattSemanticColors = if (dark) DarkSemantic else LightSemantic
+
+/** A resolved palette and whether it came from the wallpaper. */
+data class WattScheme(val scheme: ColorScheme, val dynamic: Boolean)
+
+object WattThemes {
+
+    /**
+     * Material You on Android 12 and up when the user asked for dynamic colour, amber otherwise.
+     * The dynamic call is wrapped because a device or a preview can refuse it, and a refusal must
+     * fall back to the amber palette rather than crash the app.
+     */
+    fun schemeFor(context: Context, dark: Boolean, appearance: Appearance): WattScheme {
+        if (appearance == Appearance.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamic = runCatching {
+                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }.getOrNull()
+            if (dynamic != null) return WattScheme(dynamic, true)
+        }
+        return WattScheme(if (dark) WattDark else WattLight, false)
+    }
+}
+
 @Composable
-fun WattTheme(theme: ThemeChoice, content: @Composable () -> Unit) {
+fun WattTheme(
+    theme: ThemeChoice,
+    appearance: Appearance = Appearance.DYNAMIC,
+    content: @Composable () -> Unit,
+) {
     val dark = when (theme) {
         ThemeChoice.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
         ThemeChoice.DARK -> true
         ThemeChoice.LIGHT -> false
     }
-    val colors = if (dark) WattDark else WattLight
+    val context = LocalContext.current
+    val resolved = remember(dark, appearance, context) { WattThemes.schemeFor(context, dark, appearance) }
+    val colors = resolved.scheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -153,7 +216,7 @@ fun WattTheme(theme: ThemeChoice, content: @Composable () -> Unit) {
             }
         }
     }
-    CompositionLocalProvider {
+    CompositionLocalProvider(LocalWattColors provides semanticColorsFor(dark)) {
         MaterialTheme(colorScheme = colors, typography = WattTypography, content = content)
     }
 }

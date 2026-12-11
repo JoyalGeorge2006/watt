@@ -193,7 +193,7 @@ fun WavyBar(progress: Float, modifier: Modifier = Modifier) {
         trackStroke = Stroke(width = 6.dp.value * 2.2f, cap = StrokeCap.Round),
         gapSize = 0.dp,
         stopSize = 0.dp,
-        wavelength = 22.dp,
+        wavelength = 34.dp,
         amplitude = { 1f },
     )
 }
@@ -491,6 +491,27 @@ enum class WattDestination(val label: String) {
 
 @Composable
 fun WattNavBar(selected: WattDestination, onSelect: (WattDestination) -> Unit) {
+    Column {
+        // A short fade so a line of content at the fold dissolves into the bar instead of being sliced.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                        )
+                    )
+                ),
+        )
+        WattNavBarItems(selected, onSelect)
+    }
+}
+
+@Composable
+private fun WattNavBarItems(selected: WattDestination, onSelect: (WattDestination) -> Unit) {
     ShortNavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

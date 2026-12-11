@@ -18,6 +18,7 @@ fun ChargeAlarmCard(
     threshold: Int,
     quietStart: Int,
     quietEnd: Int,
+    level: Int?,
     onThresholdChange: (Int) -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -40,9 +41,28 @@ fun ChargeAlarmCard(
         onValueChange = onThresholdChange,
     )
     Spacer(Modifier.height(16.dp))
+    val toTarget = level?.let { com.joyalgeorge.watt.domain.Estimates.wearCost(it, threshold) }
+    val toFull = level?.let { com.joyalgeorge.watt.domain.Estimates.wearCostToFull(it) }
     Text(
-        text = "Charging to $threshold% instead of 100% roughly halves the wear each charge costs.",
+        text = if (toTarget != null && toFull != null) {
+            String.format(
+                java.util.Locale.US,
+                "Stopping at %d%% from %d%% moves %.2f of a cycle. Going to 100%% moves %.2f.",
+                threshold,
+                level,
+                toTarget,
+                toFull,
+            )
+        } else {
+            "Stopping at $threshold% costs less than a full charge. Watt will show the figure once it has read the level."
+        },
         style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "Cycle cost is charge moved as a share of the pack. It does not model the extra wear of sitting at full.",
+        style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(16.dp))

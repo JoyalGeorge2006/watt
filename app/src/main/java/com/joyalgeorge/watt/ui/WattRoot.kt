@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.joyalgeorge.watt.WattApp
+import com.joyalgeorge.watt.data.Appearance
 import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.export.Exporter
@@ -120,7 +121,7 @@ fun WattRoot(app: WattApp) {
         scope.launch { ui = app.repository.ui() }
     }
 
-    WattTheme(theme = ui.theme) {
+    WattTheme(theme = ui.theme, appearance = ui.appearance) {
         Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
             val session = openSession
             when {
@@ -138,6 +139,10 @@ fun WattRoot(app: WattApp) {
                     onThemeChange = { choice ->
                         app.prefs.theme = choice
                         ui = ui.copy(theme = choice)
+                    },
+                    onAppearanceChange = { appearance ->
+                        app.prefs.appearance = appearance
+                        ui = ui.copy(appearance = appearance)
                     },
                     onUnitsChange = { units ->
                         app.prefs.units = units

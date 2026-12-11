@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
+import com.joyalgeorge.watt.data.Appearance
 import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.domain.Units
@@ -48,6 +49,7 @@ fun SettingsScreen(
     ui: WattUi,
     onBack: () -> Unit,
     onThemeChange: (ThemeChoice) -> Unit,
+    onAppearanceChange: (Appearance) -> Unit,
     onUnitsChange: (Units) -> Unit,
     onThresholdChange: (Int) -> Unit,
     onQuietHoursChange: (Int, Int) -> Unit,
@@ -66,7 +68,10 @@ fun SettingsScreen(
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -132,6 +137,20 @@ fun SettingsScreen(
                                     1 -> ThemeChoice.DARK
                                     else -> ThemeChoice.LIGHT
                                 }
+                            )
+                        },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    RowDivider()
+                    SettingsRow(
+                        title = "Appearance",
+                        value = when (ui.appearance) {
+                            Appearance.DYNAMIC -> if (dynamicAvailable()) "Dynamic" else "Amber (Android 11)"
+                            Appearance.AMBER -> "Amber"
+                        },
+                        onClick = {
+                            onAppearanceChange(
+                                if (ui.appearance == Appearance.DYNAMIC) Appearance.AMBER else Appearance.DYNAMIC,
                             )
                         },
                     )
@@ -242,7 +261,9 @@ fun SettingsScreen(
                     Spacer(Modifier.height(10.dp))
                     NotMeasured(
                         ui.capacityMah?.let {
-                            "Current estimate: ${Format.mah(it)} from ${ui.learnedCharges} charges."
+                            "Current estimate: " +
+                                (Format.capacityAgainstDesign(it, ui.designMah, ui.units) ?: Format.mah(it) ?: "not measured") +
+                                " from ${ui.learnedCharges} " + (if (ui.learnedCharges == 1) "charge" else "charges") + "."
                         } ?: "No charge has been usable for an estimate yet.",
                     )
                 }
@@ -339,3 +360,6 @@ private fun DesignCapacityDialog(
         },
     )
 }
+
+/** Material You needs Android 12, so below it the row says what is actually in use. */
+private fun dynamicAvailable(): Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S

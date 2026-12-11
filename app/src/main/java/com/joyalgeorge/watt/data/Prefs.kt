@@ -5,10 +5,18 @@ import com.joyalgeorge.watt.domain.Units
 
 enum class ThemeChoice { SYSTEM, DARK, LIGHT }
 
+/** Where the colours come from: the wallpaper (Material You) or Watt's own amber palette. */
+enum class Appearance { DYNAMIC, AMBER }
+
 /** Small, explicit settings store. Everything here is a user choice, nothing is derived. */
 class Prefs(context: Context) {
 
     private val prefs = context.getSharedPreferences("watt.prefs", Context.MODE_PRIVATE)
+
+    var appearance: Appearance
+        get() = runCatching { Appearance.valueOf(prefs.getString("appearance", Appearance.DYNAMIC.name)!!) }
+            .getOrDefault(Appearance.DYNAMIC)
+        set(value) = prefs.edit().putString("appearance", value.name).apply()
 
     var theme: ThemeChoice
         get() = runCatching { ThemeChoice.valueOf(prefs.getString("theme", ThemeChoice.SYSTEM.name)!!) }
@@ -65,6 +73,20 @@ class Prefs(context: Context) {
     var lastAlarmSessionTs: Long
         get() = prefs.getLong("lastAlarmSession", 0L)
         set(value) = prefs.edit().putLong("lastAlarmSession", value).apply()
+
+    /** Learned scale from the raw current property to microamps: 1.0 or 1000.0. */
+    var currentFactor: Double
+        get() = prefs.getFloat("currentFactor", 0f).toDouble()
+        set(value) = prefs.edit().putFloat("currentFactor", value.toFloat()).apply()
+
+    /** Learned sign: +1 when the phone reports charging as positive. */
+    var currentSign: Int
+        get() = prefs.getInt("currentSign", 0)
+        set(value) = prefs.edit().putInt("currentSign", value).apply()
+
+    var currentCalibrationPairs: Int
+        get() = prefs.getInt("currentPairs", 0)
+        set(value) = prefs.edit().putInt("currentPairs", value).apply()
 
     var monitorPrompted: Boolean
         get() = prefs.getBoolean("monitorPrompted", false)

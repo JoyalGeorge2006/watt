@@ -79,6 +79,52 @@ fun HourAxis(modifier: Modifier = Modifier) {
 }
 
 /** Capacity trend: measured capacity per session, drawn as a line with a soft band. */
+/**
+ * One dot per charge session. Measured sessions are accent coloured, sessions rejected as too short
+ * or without a counter are drawn grey so it is visible what was thrown away.
+ */
+@Composable
+fun CapacityScatter(
+    points: List<com.joyalgeorge.watt.ui.CapacityPoint>,
+    modifier: Modifier = Modifier,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val rejectedColor = MaterialTheme.colorScheme.outline
+    val measured = points.mapNotNull { it.mah }
+    val low = measured.minOrNull()
+    val high = measured.maxOrNull()
+    Box(modifier = modifier.fillMaxWidth().height(120.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+            if (points.isEmpty()) return@Canvas
+            val padX = 6.dp.toPx()
+            val padY = 12.dp.toPx()
+            val firstTs = points.minOf { it.ts }
+            val lastTs = points.maxOf { it.ts }
+            val spanX = (size.width - padX * 2).coerceAtLeast(1f)
+            val spanY = (size.height - padY * 2).coerceAtLeast(1f)
+            val lowValue = low
+            val highValue = high
+            points.forEach { point ->
+                val fx = if (lastTs > firstTs) (point.ts - firstTs).toFloat() / (lastTs - firstTs) else 0.5f
+                val mah = point.mah
+                val fy = if (mah != null && lowValue != null && highValue != null && highValue > lowValue) {
+                    ((mah - lowValue) / (highValue - lowValue)).toFloat()
+                } else {
+                    0.5f
+                }
+                val x = padX + fx * spanX
+                val y = size.height - padY - fy * spanY
+                drawCircle(
+                    color = if (point.rejected) rejectedColor else accent,
+                    radius = 3.5.dp.toPx(),
+                    center = Offset(x, y),
+                    alpha = if (point.rejected) 0.7f else 1f,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun TrendChart(
     points: List<TrendPoint>,

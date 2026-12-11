@@ -39,6 +39,9 @@ object Format {
     }
 
     /** "8h 52m". */
+    /** "1,240" from 1240.4, for a measured rate or capacity beside its unit. */
+    fun thousands(value: Double): String = thousands.format(value.roundToLong())
+
     fun durationCompact(minutes: Long): String {
         val hours = minutes / 60
         val mins = minutes % 60
@@ -128,6 +131,44 @@ object Format {
         return when (units) {
             Units.PERCENT -> "$level%"
             Units.MILLIAMP -> if (counterMah != null) "${thousands.format(counterMah.roundToLong())} mAh" else "$level%"
+        }
+    }
+
+    /** A charge figure in the unit the user chose: mAh, or a share of the pack as a percentage. */
+    fun charge(mah: Double?, capacityMah: Double?, units: Units): String? {
+        if (mah == null || !mah.isFinite()) return null
+        return when (units) {
+            Units.MILLIAMP -> "${thousands.format(mah.roundToLong())} mAh"
+            Units.PERCENT -> {
+                if (capacityMah == null || capacityMah <= 0) return null
+                String.format(Locale.US, "%.0f%% of pack", (mah / capacityMah) * 100.0)
+            }
+        }
+    }
+
+    /** "4,182 mAh of 4,355 mAh design", or "96% of design" in percent mode. */
+    fun capacityAgainstDesign(measured: Double?, design: Double?, units: Units): String? {
+        if (measured == null || design == null || design <= 0) return null
+        return when (units) {
+            Units.MILLIAMP -> "${thousands.format(measured.roundToLong())} mAh of " +
+                "${thousands.format(design.roundToLong())} mAh design"
+            Units.PERCENT -> String.format(Locale.US, "%.0f%% of design", (measured / design) * 100.0)
+        }
+    }
+
+    /** A measured capacity as a figure: "4,180 mAh", or "96% of design" in percent mode. */
+    fun capacityShare(mah: Double?, design: Double?, units: Units): String? {
+        if (mah == null || !mah.isFinite()) return null
+        if (units == Units.MILLIAMP) return mah(mah)
+        if (design == null || design <= 0) return null
+        return String.format(Locale.US, "%.0f%% of design", (mah / design) * 100.0)
+    }
+
+    /** Total charge moved across sessions, in Ah or as a share of the pack. */
+    fun energyTotal(ampHours: Double?, gainedPctTotal: Int?, units: Units): Pair<String, String>? {
+        return when (units) {
+            Units.MILLIAMP -> ampHours?.let { String.format(Locale.US, "%.1f", it) }?.let { it to "Ah" }
+            Units.PERCENT -> gainedPctTotal?.let { thousands.format(it.toLong()) to "%" }
         }
     }
 

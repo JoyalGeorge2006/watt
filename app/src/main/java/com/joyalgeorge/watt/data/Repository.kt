@@ -26,11 +26,17 @@ class Repository(
     companion object {
         const val RETENTION_DAYS = 120L
         const val DRAIN_WINDOW_MS = 24 * 3_600_000L
+        const val SEVEN_DAY_MS = 7 * 24 * 3_600_000L
+
+        /** A week of unplugged time is needed before the seven-day averages replace the 24 h ones. */
+        const val SEVEN_DAY_MIN_HOURS = 6.0
     }
 
     suspend fun ui(now: Long = System.currentTimeMillis()): WattUi = withContext(Dispatchers.IO) {
         val since = now - RETENTION_DAYS * 24 * 3_600_000L
         val samples = db.samplesSince(since)
+        // Re-learn the current scale and sign whenever there is fresh charging history to compare.
+        reader.learnCurrentCalibration(samples.takeLast(400))
         val live = reader.snapshot()
         val current: Sample? = live ?: samples.lastOrNull()
 
@@ -41,7 +47,20 @@ class Repository(
         val design = override ?: designFromPhone
 
         val rates = Estimates.drainRates(samples, now, DRAIN_WINDOW_MS)
-        val timeLeft = current?.let { Estimates.timeLeft(it.level, rates) }
+        val rates7 = Estimates.drainRates(samples, now, SEVEN_DAY_MS)
+        // The estimates prefer the seven-day average when a week of unplugged time backs it.
+        val estimateRates = if (rates7.hoursObserved >= SEVEN_DAY_MIN_HOURS) rates7 else rates
+        val timeLeft = current?.let { Estimates.timeLeft(it.level, estimateRates) }
+        val timeLeftOn = current?.let { Estimates.timeLeftAt(it.level, estimateRates.screenOn, estimateRates.relativeSpread) }
+        val timeLeftOff = current?.let { Estimates.timeLeftAt(it.level, estimateRates.screenOff, estimateRates.relativeSpread) }
+        val calibratedCurrentMa = current?.let { sample ->
+            if (sample.currentUa == 0) null else sample.currentUa / 1000.0
+        }?.takeIf {
+            com.joyalgeorge.watt.domain.CurrentCalibration.isPlausible(
+                it * 1000.0,
+                plugged = (current?.plugged ?: 0) != 0,
+            )
+        }
         val cycles = capacity?.let { Estimates.cyclesUsed(sessions, it.mah) }
 
         val recentWindow = samples.filter { it.ts >= now - DRAIN_WINDOW_MS }
@@ -53,8 +72,9 @@ class Repository(
 
         val lastMonth = sessions.filter { it.startTs >= now - 30L * 24 * 3_600_000L }
         val energyAdded = lastMonth.mapNotNull { it.addedMah }.takeIf { it.isNotEmpty() }?.sum()?.div(1000.0)
+        val energyAddedPct = lastMonth.sumOf { it.gainedPct }
         val peaks = lastMonth.mapNotNull { it.peakW }
-        val fullCharges = lastMonth.count { it.gainedPct >= 70 }
+        val fullCharges = Estimates.fullCharges(sessions, now - 30L * 24 * 3_600_000L)
 
         val lostPct = if (capacity != null && design != null && design > 0) {
             ((design - capacity.mah) / design) * 100.0
@@ -68,14 +88,60 @@ class Repository(
             pluggedLabel = pluggedLabel(current?.plugged ?: 0),
             counterMah = current?.takeIf { it.counterKnown }?.let { it.counterUah / 1000.0 },
             temperatureC = current?.tempC?.takeIf { it.isFinite() },
+            currentMa = calibratedCurrentMa,
+            currentCalibrated = reader.currentCalibrated(),
+            currentCalibrationPairs = prefs.currentCalibrationPairs,
+            voltageV = current?.let { reader.voltageVolts(it) },
 
             timeLeftMin = timeLeft?.minutes,
             timeLeftErrorMin = timeLeft?.errorMinutes,
+            timeLeftScreenOnMin = timeLeftOn?.minutes,
+            timeLeftScreenOffMin = timeLeftOff?.minutes,
+            estimateRateOn = estimateRates.screenOn,
+            estimateRateOff = estimateRates.screenOff,
+            estimateRateOverall = estimateRates.overall,
+            estimateFromSevenDays = estimateRates === rates7 && rates7.hoursObserved >= SEVEN_DAY_MIN_HOURS,
             drainScreenOn = rates.screenOn,
             drainScreenOff = rates.screenOff,
             drainOverall = rates.overall,
             drainHoursObserved = rates.hoursObserved,
-            learnedCharges = sessions.count { it.gainedPct >= 20 },
+            drainMahOn = rates.screenOnMah,
+            drainMahOff = rates.screenOffMah,
+            drainMahOverall = rates.overallMah,
+            screenOnMinutes = rates.screenOnMinutes,
+            screenOffMinutes = rates.screenOffMinutes,
+            screenOnPctUsed = rates.screenOnPctUsed,
+            screenOffPctUsed = rates.screenOffPctUsed,
+            screenOnMahUsed = rates.screenOnMahUsed,
+            screenOffMahUsed = rates.screenOffMahUsed,
+            capacityPoints = Estimates.capacityPoints(sessions),
+            efficiencyPct = Estimates.efficiencyPct(sessions, now - 30L * 24 * 3_600_000L, capacity?.mah),
+            wantsFullChargeFromLow = Estimates.wantsFullChargeFromLow(sessions, now - 30L * 24 * 3_600_000L),
+            topOffInProgress = Estimates.topOffInProgress(
+                level = current?.level,
+                currentMa = calibratedCurrentMa,
+                plugged = (current?.plugged ?: 0) != 0,
+            ),
+            dischargeSessions = Estimates.dischargeSessions(samples).map {
+                com.joyalgeorge.watt.ui.DischargeRow(
+                    startTs = it.startTs,
+                    endTs = it.endTs,
+                    startLevel = it.startLevel,
+                    endLevel = it.endLevel,
+                    usedMah = it.usedMah,
+                    durationMin = it.durationMin,
+                    minutesOn = it.minutesOn,
+                    minutesOff = it.minutesOff,
+                )
+            },
+            sevenDay = com.joyalgeorge.watt.ui.SevenDay(
+                onPctPerHour = rates7.screenOn,
+                offPctPerHour = rates7.screenOff,
+                overallPctPerHour = rates7.overall,
+                overallMahPerHour = rates7.overallMah,
+                hoursObserved = rates7.hoursObserved,
+            ),
+            learnedCharges = Estimates.capacitySessions(sessions),
 
             capacityMah = capacity?.mah,
             capacityErrorPct = capacity?.errorPct,
@@ -104,6 +170,7 @@ class Repository(
             sessionsTotal = sessions.size,
             fullCharges = fullCharges,
             energyAddedAh = energyAdded,
+            energyAddedPct = energyAddedPct,
             avgPeakW = if (peaks.isNotEmpty()) peaks.average() else null,
 
             alarmThreshold = prefs.alarmThreshold,
@@ -112,6 +179,7 @@ class Repository(
             quietEnd = prefs.quietEnd,
             quietEnabled = prefs.quietEnabled,
             theme = prefs.theme,
+            appearance = prefs.appearance,
             units = prefs.units,
             designOverrideMah = override,
             lastCalibrationTs = prefs.lastCalibrationTs,
@@ -125,6 +193,7 @@ class Repository(
         sessions: List<com.joyalgeorge.watt.domain.ChargeSession>,
         capacityMah: Double?,
     ): List<SessionRow> = sessions.map { session ->
+        val split = Estimates.splitByScreen(session)
         SessionRow(
             id = session.startTs,
             startTs = session.startTs,
@@ -137,6 +206,15 @@ class Repository(
             peakW = session.peakW,
             curve = curveOf(session.curve),
             taperStartPct = Estimates.taperStartPct(session),
+            addedMahOn = split.addedMahOn,
+            addedMahOff = split.addedMahOff,
+            minutesOn = split.minutesOn,
+            minutesOff = split.minutesOff,
+            ratePctPerHourOn = split.ratePctPerHourOn,
+            ratePctPerHourOff = split.ratePctPerHourOff,
+            chargeSpeedPctPerHour = Estimates.chargeSpeedPctPerHour(session),
+            chargeSpeedMaPerHour = Estimates.chargeSpeedMaPerHour(session),
+            capacityMah = Estimates.capacityFrom(session),
         )
     }
 

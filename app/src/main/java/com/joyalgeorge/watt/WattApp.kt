@@ -25,7 +25,7 @@ class WattApp : Application() {
         instance = this
         prefs = Prefs(this)
         db = WattDb(this)
-        reader = BatteryReader(this)
+        reader = BatteryReader(this, prefs)
         repository = Repository(this, db, prefs, reader)
         createChannels()
     }

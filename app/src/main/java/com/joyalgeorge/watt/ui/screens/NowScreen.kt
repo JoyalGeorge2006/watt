@@ -2,6 +2,7 @@ package com.joyalgeorge.watt.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,7 +46,10 @@ fun NowScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -78,8 +82,11 @@ fun NowScreen(
                     Spacer(Modifier.height(12.dp))
                     Caption(
                         left = if (ui.level != null) "${ui.level}% left" else "Level not reported",
-                        right = Format.mah(ui.counterMah) ?: "Charge counter not reported",
+                        right = Format.charge(ui.counterMah, ui.capacityMah ?: ui.designMah, ui.units)
+                            ?: "Charge counter not reported",
                     )
+                    Spacer(Modifier.height(12.dp))
+                    EstimateRow(ui)
                     if (ui.timeLeftErrorMin != null) {
                         Spacer(Modifier.height(12.dp))
                         PillChip(text = "± ${Format.duration(ui.timeLeftErrorMin)?.replace(" hr ", "h ")?.replace(" min", "m")}")
@@ -88,8 +95,9 @@ fun NowScreen(
                     val rate = Format.rate(ui.drainScreenOn)
                     if (rate != null) {
                         NotMeasured(
-                            text = "Screen on $rate %/h, learned over ${ui.learnedCharges} full " +
-                                (if (ui.learnedCharges == 1) "charge" else "charges") + ".",
+                            text = "Estimates use ${Format.rate(ui.estimateRateOn) ?: "—"} %/h screen on and " +
+                                "${Format.rate(ui.estimateRateOff) ?: "—"} %/h screen off, averaged over " +
+                                (if (ui.estimateFromSevenDays) "seven days" else "the last 24 hours") + ".",
                         )
                     } else {
                         NotMeasured(
@@ -99,6 +107,32 @@ fun NowScreen(
                     }
                 }
             }
+            if (!ui.charging && ui.sessions.firstOrNull() != null) {
+                val lastSession = ui.sessions.first()
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel(text = "Cable out", trailing = "last charge")
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "${lastSession.startLevel}% to ${lastSession.endLevel}% in " +
+                                Format.durationShort(lastSession.durationMin),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        val added = Format.charge(lastSession.addedMah, lastSession.capacityMah, ui.units)
+                        Text(
+                            text = listOfNotNull(
+                                added?.let { "$it added" },
+                                Format.dayClock(lastSession.startTs),
+                            ).joinToString(" \u00b7 "),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (ui.charging || ui.sessions.firstOrNull() == null) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,17 +172,50 @@ fun NowScreen(
                     }
                 }
             }
+            }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     ChargeAlarmCard(
                         threshold = ui.alarmThreshold,
                         quietStart = ui.quietStart,
                         quietEnd = ui.quietEnd,
+                        level = ui.level,
                         onThresholdChange = onThresholdChange,
                     )
                 }
             }
         }
+    }
+}
+
+/** The same time-left figure for the three ways a phone gets used. */
+@Composable
+private fun EstimateRow(ui: WattUi) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        EstimateCell("Mixed", Format.duration(ui.timeLeftMin), Modifier.weight(1f))
+        EstimateCell("Screen on", Format.duration(ui.timeLeftScreenOnMin), Modifier.weight(1f))
+        EstimateCell("Screen off", Format.duration(ui.timeLeftScreenOffMin), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun EstimateCell(label: String, value: String?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value ?: "not measured",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (value == null) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
     }
 }
 

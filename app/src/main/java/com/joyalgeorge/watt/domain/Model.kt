@@ -56,7 +56,32 @@ data class DrainRates(
     val overall: Double?,
     val hoursObserved: Double,
     val relativeSpread: Double?,
+    // Added with the feature work: the same rates in mAh per hour, and the time behind each.
+    val screenOnMah: Double? = null,
+    val screenOffMah: Double? = null,
+    val overallMah: Double? = null,
+    val screenOnMinutes: Double = 0.0,
+    val screenOffMinutes: Double = 0.0,
+    // Totals for the window, not rates: how much was used in each screen state.
+    val screenOnPctUsed: Double = 0.0,
+    val screenOffPctUsed: Double = 0.0,
+    val screenOnMahUsed: Double? = null,
+    val screenOffMahUsed: Double? = null,
 )
+
+/** One stretch of time off the charger, with what it cost. */
+data class DischargeSession(
+    val startTs: Long,
+    val endTs: Long,
+    val startLevel: Int,
+    val endLevel: Int,
+    val usedMah: Double?,
+    val minutesOn: Double,
+    val minutesOff: Double,
+) {
+    val durationMin: Long get() = (endTs - startTs) / 60_000L
+    val droppedPct: Int get() = startLevel - endLevel
+}
 
 data class TimeLeft(val minutes: Double, val errorMinutes: Double?)
 

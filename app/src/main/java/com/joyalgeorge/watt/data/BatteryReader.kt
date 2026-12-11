@@ -13,7 +13,7 @@ import java.io.File
  * Reads the phone's own battery data. Every value here is either read from the battery service or
  * marked unsupported; nothing is filled in.
  */
-class BatteryReader(private val context: Context) {
+class BatteryReader(private val context: Context, private val prefs: Prefs) {
 
     private val batteryManager: BatteryManager? =
         context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
@@ -35,7 +35,12 @@ class BatteryReader(private val context: Context) {
             ts = System.currentTimeMillis(),
             level = pct,
             counterUah = chargeCounterUah(),
-            currentUa = currentNowUa(),
+            currentUa = com.joyalgeorge.watt.domain.SamplingPolicy.sanitizedCurrentUa(
+                rawUa = rawCurrentNow(),
+                plugged = plugged != 0,
+                factor = prefs.currentFactor,
+                sign = prefs.currentSign,
+            ),
             voltageMv = voltage,
             tempC = if (tempTenths == Int.MIN_VALUE) Double.NaN else tempTenths / 10.0,
             plugged = plugged,
@@ -51,10 +56,53 @@ class BatteryReader(private val context: Context) {
         return if (value == Int.MIN_VALUE || value < 0) -1L else value.toLong()
     }
 
-    /** Instantaneous current in µA. -1 when the phone does not expose it. */
-    fun currentNowUa(): Int {
+    /** Exactly what the phone reports for current: unit and sign are the phone's, not ours. */
+    fun rawCurrentNow(): Int {
         val value = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
         return if (value == Int.MIN_VALUE) 0 else value
+    }
+
+    /** Instantaneous current in µA, once a scale and a sign have been learned. */
+    fun currentNowUa(): Int {
+        val raw = rawCurrentNow()
+        val factor = prefs.currentFactor
+        val sign = prefs.currentSign
+        if (factor <= 0.0 || sign == 0) return raw
+        return (raw * factor * sign).toInt()
+    }
+
+    fun currentCalibrated(): Boolean = prefs.currentFactor > 0.0 && prefs.currentSign != 0
+
+    fun voltageVolts(sample: Sample): Double? =
+        if (sample.voltageMv > 0) sample.voltageMv / 1000.0 else null
+
+    /**
+     * Learns the current scale and sign by comparing the raw property with the charge counter over
+     * charging intervals. The counter is a real measurement of charge over time, so it decides.
+     */
+    fun learnCurrentCalibration(samples: List<Sample>): Int {
+        val ordered = samples.sortedBy { it.ts }
+        val raws = mutableListOf<Double>()
+        val rates = mutableListOf<Double>()
+        for (i in 1 until ordered.size) {
+            val a = ordered[i - 1]
+            val b = ordered[i]
+            if (a.plugged == 0 || b.plugged == 0) continue
+            if (!a.counterKnown || !b.counterKnown) continue
+            val dtMs = b.ts - a.ts
+            if (dtMs < 30_000 || dtMs > 20 * 60_000) continue
+            val dUah = (b.counterUah - a.counterUah).toDouble()
+            if (dUah <= 0) continue
+            val rateUa = dUah / (dtMs / 1000.0)
+            if (b.currentUa == 0) continue
+            raws += b.currentUa.toDouble()
+            rates += rateUa
+        }
+        val result = com.joyalgeorge.watt.domain.CurrentCalibration.infer(raws, rates) ?: return 0
+        prefs.currentFactor = result.factor
+        prefs.currentSign = result.sign
+        prefs.currentCalibrationPairs = result.pairs
+        return result.pairs
     }
 
     /**

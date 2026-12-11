@@ -7,3 +7,4 @@ app/build/
 .idea/
 .DS_Store
 captures/
+.kotlin/

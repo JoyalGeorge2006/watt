@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.BackHeader
@@ -41,7 +42,10 @@ fun SessionScreen(
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -79,7 +83,12 @@ fun SessionScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 val added = session.addedMah
                                 if (added != null) {
-                                    StatBlock("Added", Format.mahValue(added) ?: "—", "mAh")
+                                    val text = Format.charge(added, session.capacityMah ?: ui.capacityMah, ui.units)
+                                    if (text != null && ui.units == Units.PERCENT) {
+                                        StatBlock("Added", "${session.endLevel - session.startLevel}", "%")
+                                    } else {
+                                        StatBlock("Added", Format.mahValue(added) ?: "—", "mAh")
+                                    }
                                 } else {
                                     StatBlock("Added", "—")
                                 }
@@ -96,9 +105,101 @@ fun SessionScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                val speed = session.chargeSpeedPctPerHour
+                                if (speed != null) {
+                                    StatBlock("Speed", String.format(Locale.US, "%.1f", speed), "%/h")
+                                } else {
+                                    StatBlock("Speed", "—")
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                val mahPerHour = session.chargeSpeedMaPerHour
+                                val pack = session.capacityMah ?: ui.capacityMah ?: ui.designMah
+                                if (mahPerHour != null && ui.units == Units.PERCENT && pack != null && pack > 0) {
+                                    // The same measured rate, expressed the way the Units setting asks for.
+                                    StatBlock("Speed", String.format(Locale.US, "%.2f", mahPerHour / pack), "packs/h")
+                                } else if (mahPerHour != null) {
+                                    StatBlock("Speed", String.format(Locale.US, "%.0f", mahPerHour), "mAh/h")
+                                } else {
+                                    StatBlock("Speed", "—")
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                val capacity = session.capacityMah
+                                if (capacity != null) {
+                                    val design = ui.designMah
+                                    if (ui.units == Units.PERCENT && design != null && design > 0) {
+                                        StatBlock("Capacity", String.format(Locale.US, "%.0f", capacity / design * 100.0), "% design")
+                                    } else {
+                                        StatBlock("Capacity", Format.mahValue(capacity) ?: "—", "mAh")
+                                    }
+                                } else {
+                                    StatBlock("Capacity", "—")
+                                }
+                            }
+                        }
                         if (session.addedMah == null || session.peakW == null) {
                             Spacer(Modifier.height(10.dp))
                             NotMeasured("This phone did not report charge counter or current for this session.")
+                        }
+                    }
+                }
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel("Screen on and off", trailing = "this session")
+                        Spacer(Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Screen on",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = listOfNotNull(
+                                        session.addedMahOn?.let { Format.charge(it, session.capacityMah ?: ui.capacityMah, ui.units) },
+                                        if (session.minutesOn > 0) Format.durationShort(session.minutesOn.toLong()) else null,
+                                    ).joinToString(" · ").ifEmpty { "not measured" },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = session.ratePctPerHourOn?.let { String.format(Locale.US, "%.1f %%/h", it) }
+                                        ?: "no rate",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Screen off",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = listOfNotNull(
+                                        session.addedMahOff?.let { Format.charge(it, session.capacityMah ?: ui.capacityMah, ui.units) },
+                                        if (session.minutesOff > 0) Format.durationShort(session.minutesOff.toLong()) else null,
+                                    ).joinToString(" · ").ifEmpty { "not measured" },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = session.ratePctPerHourOff?.let { String.format(Locale.US, "%.1f %%/h", it) }
+                                        ?: "no rate",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (session.minutesOn <= 0 || session.minutesOff <= 0) {
+                            Spacer(Modifier.height(8.dp))
+                            NotMeasured("This session never changed screen state, so there is nothing to split.")
                         }
                     }
                 }

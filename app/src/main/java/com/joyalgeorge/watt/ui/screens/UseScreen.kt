@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.HourAxis
@@ -49,7 +50,10 @@ fun UseScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -93,6 +97,13 @@ fun UseScreen(
                                         modifier = Modifier.padding(bottom = 3.dp),
                                     )
                                 }
+                                ui.drainMahOn?.let { mah ->
+                                    Text(
+                                        text = "${Format.thousands(mah)} mAh/h",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             } else {
                                 NotMeasured()
                             }
@@ -120,10 +131,125 @@ fun UseScreen(
                                         modifier = Modifier.padding(bottom = 3.dp),
                                     )
                                 }
+                                ui.drainMahOff?.let { mah ->
+                                    Text(
+                                        text = "${Format.thousands(mah)} mAh/h",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             } else {
                                 NotMeasured()
                             }
                         }
+                    }
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel(text = "Used by screen state", trailing = "last 24 h")
+                    Spacer(Modifier.height(12.dp))
+                    val onUsed = ui.screenOnPctUsed
+                    val offUsed = ui.screenOffPctUsed
+                    if (onUsed > 0.0 || offUsed > 0.0) {
+                        ScreenStateUsedRow(
+                            label = "Screen on",
+                            pct = onUsed,
+                            mah = ui.screenOnMahUsed,
+                            minutes = ui.screenOnMinutes,
+                            units = ui.units,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ScreenStateUsedRow(
+                            label = "Screen off",
+                            pct = offUsed,
+                            mah = ui.screenOffMahUsed,
+                            minutes = ui.screenOffMinutes,
+                            units = ui.units,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        NotMeasured(
+                            "Charge moved in each state over the last 24 h, with the time spent in it. " +
+                                "mAh comes from the charge counter.",
+                        )
+                    } else {
+                        NotMeasured("Not measured yet. This needs unplugged time in the last 24 h.")
+                    }
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel(text = "Screen on time", trailing = "last 24 h")
+                    Spacer(Modifier.height(8.dp))
+                    if (ui.screenOnMinutes > 0.0) {
+                        Text(
+                            text = Format.durationCompact(ui.screenOnMinutes.toLong()),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        NotMeasured(
+                            "From samples taken with the screen on. Android reports the screen as on from the " +
+                                "moment it wakes, so time on the lock screen is counted too.",
+                        )
+                    } else {
+                        NotMeasured("Not measured yet. Watt counts screen-on time from its own samples.")
+                    }
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel(text = "Seven days", trailing = "average")
+                    Spacer(Modifier.height(12.dp))
+                    val week = ui.sevenDay
+                    if (week != null && week.hoursObserved > 0.0) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Screen on",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = Format.rate(week.onPctPerHour)?.let { "$it %/h" } ?: "—",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Screen off",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = Format.rate(week.offPctPerHour)?.let { "$it %/h" } ?: "—",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Overall",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = Format.rate(week.overallPctPerHour)?.let { "$it %/h" } ?: "—",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        NotMeasured(
+                            "Averaged over ${Format.durationCompact((week.hoursObserved * 60).toLong())} of unplugged " +
+                                "time in the last seven days" +
+                                (week.overallMahPerHour?.let { ", at ${Format.thousands(it)} mAh/h overall" } ?: "") +
+                                ". The time-left estimates use these figures once a week of history backs them.",
+                        )
+                    } else {
+                        NotMeasured("Not measured yet. Seven-day averages need unplugged time across the week.")
                     }
                 }
             }
@@ -250,4 +376,31 @@ private fun supporting(ui: WattUi): String = when {
     ui.drainOverall == null -> "Measuring. Not enough history to judge yet."
     ui.hourlyDrain.none { it != null } -> "Nothing measured in the last 24 hours."
     else -> "Measured on this phone, last 24 hours."
+}
+
+@Composable
+private fun ScreenStateUsedRow(
+    label: String,
+    pct: Double,
+    mah: Double?,
+    minutes: Double,
+    units: Units,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = listOfNotNull(
+                String.format(java.util.Locale.US, "%.0f%%", pct),
+                mah?.let { if (units == Units.MILLIAMP) "${Format.thousands(it)} mAh" else null },
+                Format.durationCompact(minutes.toLong()),
+            ).joinToString(" \u00b7 "),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

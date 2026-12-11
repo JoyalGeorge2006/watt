@@ -21,6 +21,7 @@ import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.CapacityScatter
 import com.joyalgeorge.watt.ui.components.TrendChart
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
@@ -41,7 +42,10 @@ fun HealthScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 28.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -62,7 +66,7 @@ fun HealthScreen(
                         WavyBar(progress = (healthPct / 100.0).toFloat())
                         Spacer(Modifier.height(12.dp))
                         Caption(
-                            left = "${Format.mah(ui.capacityMah)} of ${Format.mah(ui.designMah)} design",
+                            left = Format.capacityAgainstDesign(ui.capacityMah, ui.designMah, ui.units) ?: "",
                             right = "",
                         )
                         Spacer(Modifier.height(12.dp))
@@ -106,19 +110,86 @@ fun HealthScreen(
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(
-                        text = "Capacity trend",
-                        trailing = if (ui.trend.isNotEmpty()) "${ui.trend.size} charges" else null,
+                        text = "Capacity by charge",
+                        trailing = if (ui.capacityPoints.isNotEmpty()) {
+                        val rejected = ui.capacityPoints.count { it.rejected }
+                        "${ui.capacityPoints.size} charges" + (if (rejected > 0) ", $rejected grey" else "")
+                    } else {
+                        null
+                    },
                     )
                     Spacer(Modifier.height(10.dp))
-                    if (ui.trend.size >= 2) {
-                        TrendChart(points = ui.trend)
+                    if (ui.capacityPoints.size >= 2) {
+                        CapacityScatter(points = ui.capacityPoints)
                         Spacer(Modifier.height(8.dp))
                         Caption(
-                            left = "First charge ${Format.mah(ui.trend.first().mah)}",
-                            right = "Latest ${Format.mah(ui.trend.last().mah)}",
+                            left = "First charge ${Format.capacityShare(ui.trend.first().mah, ui.designMah, ui.units) ?: "—"}",
+                            right = "Latest ${Format.capacityShare(ui.trend.last().mah, ui.designMah, ui.units) ?: "—"}",
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        NotMeasured(
+                            "One dot per charge. Grey dots are charges that moved too little charge, or had no " +
+                                "charge counter, to measure capacity.",
                         )
                     } else {
-                        EmptyChartPlaceholder("Not measured yet. Two measured charges draw the trend.")
+                        EmptyChartPlaceholder("Not measured yet. Two charges that moved enough charge draw the dots.")
+                    }
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel("Efficiency", trailing = "last 30 days")
+                    Spacer(Modifier.height(8.dp))
+                    val efficiency = ui.efficiencyPct
+                    if (efficiency != null) {
+                        Text(
+                            text = String.format(Locale.US, "%.0f%%", efficiency),
+                            style = MaterialTheme.typography.displayMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        NotMeasured(
+                            "Percent charged divided by the wear it cost. Below 100% means some of the charge " +
+                                "went somewhere other than the battery.",
+                        )
+                    } else {
+                        NotMeasured("Not measured yet. This needs measured capacity and a month of charges.")
+                    }
+                }
+            }
+            if (ui.wantsFullChargeFromLow) {
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel("Worth doing", trailing = "this month")
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "One full charge from below 15% would help.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        NotMeasured(
+                            "Nothing in the last 30 days started below 15% and ran to full. Doing it once gives " +
+                                "the capacity estimate a wider spread of levels to work from.",
+                        )
+                    }
+                }
+            }
+            if (ui.topOffInProgress) {
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel("Still charging", trailing = "100% shown")
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Your phone says 100% but current is still going in.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        NotMeasured(
+                            "Some phones show 100% before the battery is actually full. Watt keeps measuring until " +
+                                "the current falls, so a full charge is not counted early.",
+                        )
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package com.joyalgeorge.watt.ui
 
+import com.joyalgeorge.watt.data.Appearance
 import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.AppUse
 import com.joyalgeorge.watt.domain.Confidence
@@ -23,6 +24,43 @@ data class SessionRow(
     val peakW: Double?,
     val curve: List<CurvePoint>,
     val taperStartPct: Int?,
+    // Added with the feature work: the session split by screen state, its speeds, and its own
+    // capacity estimate.
+    val addedMahOn: Double? = null,
+    val addedMahOff: Double? = null,
+    val minutesOn: Double = 0.0,
+    val minutesOff: Double = 0.0,
+    val ratePctPerHourOn: Double? = null,
+    val ratePctPerHourOff: Double? = null,
+    val chargeSpeedPctPerHour: Double? = null,
+    val chargeSpeedMaPerHour: Double? = null,
+    val capacityMah: Double? = null,
+)
+
+/** One dot on the health scatter: a measured capacity, or a session rejected as unusable. */
+data class CapacityPoint(val ts: Long, val mah: Double?, val rejected: Boolean)
+
+/** A stretch off the charger, as the history list draws it. */
+data class DischargeRow(
+    val startTs: Long,
+    val endTs: Long,
+    val startLevel: Int,
+    val endLevel: Int,
+    val usedMah: Double?,
+    val durationMin: Long,
+    val minutesOn: Double,
+    val minutesOff: Double,
+) {
+    val droppedPct: Int get() = startLevel - endLevel
+}
+
+/** The seven-day averages, which feed the time-left estimates when there is enough history. */
+data class SevenDay(
+    val onPctPerHour: Double? = null,
+    val offPctPerHour: Double? = null,
+    val overallPctPerHour: Double? = null,
+    val overallMahPerHour: Double? = null,
+    val hoursObserved: Double = 0.0,
 )
 
 /**
@@ -36,12 +74,40 @@ data class WattUi(
     val counterMah: Double? = null,
     val temperatureC: Double? = null,
 
+    // Live readings, added with the feature work.
+    val currentMa: Double? = null,
+    val currentCalibrated: Boolean = false,
+    val currentCalibrationPairs: Int = 0,
+    val voltageV: Double? = null,
+
     val timeLeftMin: Double? = null,
     val timeLeftErrorMin: Double? = null,
+    val timeLeftScreenOnMin: Double? = null,
+    val timeLeftScreenOffMin: Double? = null,
+    /** The rates the three estimates were actually computed from, and which window they came from. */
+    val estimateRateOn: Double? = null,
+    val estimateRateOff: Double? = null,
+    val estimateRateOverall: Double? = null,
+    val estimateFromSevenDays: Boolean = false,
     val drainScreenOn: Double? = null,
     val drainScreenOff: Double? = null,
     val drainOverall: Double? = null,
     val drainHoursObserved: Double = 0.0,
+    val drainMahOn: Double? = null,
+    val drainMahOff: Double? = null,
+    val drainMahOverall: Double? = null,
+    val screenOnMinutes: Double = 0.0,
+    val screenOffMinutes: Double = 0.0,
+    val screenOnPctUsed: Double = 0.0,
+    val screenOffPctUsed: Double = 0.0,
+    val screenOnMahUsed: Double? = null,
+    val screenOffMahUsed: Double? = null,
+    val dischargeSessions: List<DischargeRow> = emptyList(),
+    val capacityPoints: List<CapacityPoint> = emptyList(),
+    val efficiencyPct: Double? = null,
+    val wantsFullChargeFromLow: Boolean = false,
+    val topOffInProgress: Boolean = false,
+    val sevenDay: SevenDay? = null,
     val learnedCharges: Int = 0,
 
     val capacityMah: Double? = null,
@@ -72,6 +138,7 @@ data class WattUi(
     val sessionsTotal: Int = 0,
     val fullCharges: Int? = null,
     val energyAddedAh: Double? = null,
+    val energyAddedPct: Int? = null,
     val avgPeakW: Double? = null,
 
     val alarmThreshold: Int = 80,
@@ -80,6 +147,7 @@ data class WattUi(
     val quietEnd: Int = 7 * 60,
     val quietEnabled: Boolean = true,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
+    val appearance: Appearance = Appearance.DYNAMIC,
     val units: Units = Units.MILLIAMP,
     val designOverrideMah: Double? = null,
     val lastCalibrationTs: Long? = null,
