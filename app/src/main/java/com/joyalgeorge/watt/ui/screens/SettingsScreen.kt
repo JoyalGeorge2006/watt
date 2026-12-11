@@ -124,18 +124,20 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     SegmentedGroup(
-                        options = listOf("System", "Dark", "Light"),
+                        options = listOf("System", "Dark", "Light", "AMOLED"),
                         selectedIndex = when (ui.theme) {
                             ThemeChoice.SYSTEM -> 0
                             ThemeChoice.DARK -> 1
                             ThemeChoice.LIGHT -> 2
+                            ThemeChoice.AMOLED -> 3
                         },
                         onSelect = { index ->
                             onThemeChange(
                                 when (index) {
                                     0 -> ThemeChoice.SYSTEM
                                     1 -> ThemeChoice.DARK
-                                    else -> ThemeChoice.LIGHT
+                                    2 -> ThemeChoice.LIGHT
+                                    else -> ThemeChoice.AMOLED
                                 }
                             )
                         },

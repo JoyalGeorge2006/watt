@@ -5,7 +5,7 @@ import com.joyalgeorge.watt.domain.OverlayInterval
 import com.joyalgeorge.watt.domain.OverlaySize
 import com.joyalgeorge.watt.domain.Units
 
-enum class ThemeChoice { SYSTEM, DARK, LIGHT }
+enum class ThemeChoice { SYSTEM, DARK, LIGHT, AMOLED }
 
 /** Where the colours come from: the wallpaper (Material You) or Watt's own amber palette. */
 enum class Appearance { DYNAMIC, AMBER }
