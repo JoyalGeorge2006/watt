@@ -1,6 +1,7 @@
 package com.joyalgeorge.watt.ui.screens
 
 import androidx.compose.foundation.clickable
+import com.joyalgeorge.watt.ui.components.BackHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +66,9 @@ fun ChargeScreen(
     onOpenHistory: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
+    detail: Boolean = false,
+    onBack: (() -> Unit)? = null,
+    onOpenDetail: (() -> Unit)? = null,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -79,12 +83,63 @@ fun ChargeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { TipHost(page = TipPage.CHARGE, ui = ui) }
-            item {
-                WattHeader(
-                    title = "Charge",
-                    supporting = "Charging well costs you nothing.",
-                    onSettings = onSettings,
-                )
+            if (!detail) {
+                item {
+                    WattHeader(
+                        title = "Charge",
+                        supporting = "Charging well costs you nothing.",
+                        onSettings = onSettings,
+                    )
+                }
+            }
+            if (detail && onBack != null) {
+                item {
+                    BackHeader(
+                        title = "Time to full",
+                        supporting = "What the estimate is built from",
+                        onBack = onBack,
+                    )
+                }
+            } else {
+                item {
+                    WattCard(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .clickable { onOpenDetail?.invoke() },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                SectionLabel("Time to full")
+                                Spacer(Modifier.height(6.dp))
+                                val hero = Format.duration(ui.minutesToFull)
+                                if (hero != null) {
+                                    Text(
+                                        text = hero,
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Not measured",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (ui.charging) "charging now" else "not charging",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
             item {
                 LiveReadingsCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))

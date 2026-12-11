@@ -1,5 +1,9 @@
 package com.joyalgeorge.watt.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import com.joyalgeorge.watt.ui.components.BackHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,6 +55,9 @@ fun UseScreen(
     onSelect: (WattDestination) -> Unit,
     onSettings: () -> Unit,
     onGrantUsageAccess: () -> Unit,
+    detail: Boolean = false,
+    onBack: (() -> Unit)? = null,
+    onOpenDetail: (() -> Unit)? = null,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -64,9 +72,64 @@ fun UseScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { TipHost(page = TipPage.USE, ui = ui) }
-            item {
-                WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
+            if (detail && onBack != null) {
+                item {
+                    BackHeader(
+                        title = "Drain",
+                        supporting = "How the rate was measured",
+                        onBack = onBack,
+                    )
+                }
             }
+            item {
+                if (!detail) WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
+            }
+            if (!detail) {
+                item {
+                    WattCard(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .clickable { onOpenDetail?.invoke() },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                SectionLabel(text = "Drain", trailing = "last 24 h")
+                                Spacer(Modifier.height(6.dp))
+                                val hero = Format.rate(ui.drainOverall)
+                                if (hero != null) {
+                                    Text(
+                                        text = "$hero %/h",
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Not measured",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (ui.drainHoursObserved > 0.0) {
+                                        "over ${Format.durationCompact((ui.drainHoursObserved * 60).toLong())} measured"
+                                    } else {
+                                        "nothing measured yet"
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(text = "Drain by hour", trailing = "last 24 h")

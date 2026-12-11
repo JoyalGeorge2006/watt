@@ -1,5 +1,9 @@
 package com.joyalgeorge.watt.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import com.joyalgeorge.watt.ui.components.BackHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -43,6 +47,9 @@ fun NowScreen(
     onSelect: (WattDestination) -> Unit,
     onSettings: () -> Unit,
     onThresholdChange: (Int) -> Unit,
+    detail: Boolean = false,
+    onBack: (() -> Unit)? = null,
+    onOpenDetail: (() -> Unit)? = null,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -56,15 +63,70 @@ fun NowScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { TipHost(page = TipPage.NOW, ui = ui) }
-            item {
-                WattHeader(
-                    title = "Now",
-                    supporting = supportingLine(ui),
-                    onSettings = onSettings,
-                )
+            if (detail && onBack != null) {
+                item {
+                    BackHeader(
+                        title = "Time left",
+                        supporting = "What the estimate is built from",
+                        onBack = onBack,
+                    )
+                }
+            } else {
+                item { TipHost(page = TipPage.NOW, ui = ui) }
+            }
+            if (!detail) {
+                item {
+                    WattHeader(
+                        title = "Now",
+                        supporting = supportingLine(ui),
+                        onSettings = onSettings,
+                    )
+                }
             }
             item {
+                if (!detail) {
+                    WattCard(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .clickable { onOpenDetail?.invoke() },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                SectionLabel("Time left")
+                                Spacer(Modifier.height(6.dp))
+                                val heroDuration = Format.duration(ui.timeLeftMin)
+                                if (heroDuration != null) {
+                                    Text(
+                                        text = heroDuration,
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Not measured",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (ui.level != null) {
+                                        "${ui.level}% left \u00b7 ${ui.pluggedLabel ?: "on battery"}"
+                                    } else {
+                                        "Level not reported"
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel("Time left")
                     Spacer(Modifier.height(6.dp))
@@ -109,6 +171,7 @@ fun NowScreen(
                                 "give you a rate rather than a guess.",
                         )
                     }
+                }
                 }
             }
             if (!ui.charging && ui.sessions.firstOrNull() != null) {

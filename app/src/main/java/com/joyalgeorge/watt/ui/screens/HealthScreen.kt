@@ -1,5 +1,13 @@
 package com.joyalgeorge.watt.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import com.joyalgeorge.watt.ui.components.BackHeader
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -7,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,6 +59,9 @@ fun HealthScreen(
     ui: WattUi,
     onSelect: (WattDestination) -> Unit,
     onSettings: () -> Unit,
+    detail: Boolean = false,
+    onBack: (() -> Unit)? = null,
+    onOpenDetail: (() -> Unit)? = null,
 ) {
     val health = ui.health
     Scaffold(
@@ -65,57 +77,109 @@ fun HealthScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { TipHost(page = TipPage.HEALTH, ui = ui) }
-            item {
-                WattHeader(title = "Health", supporting = verdict(ui), onSettings = onSettings)
+            if (detail && onBack != null) {
+                item {
+                    BackHeader(
+                        title = "Capacity",
+                        supporting = "How the figure was measured",
+                        onBack = onBack,
+                    )
+                }
             }
             item {
-                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SectionLabel("Capacity")
-                    Spacer(Modifier.height(6.dp))
-                    if (ui.capacityMah != null && ui.designMah != null) {
-                        val healthPct = 100.0 - (ui.lostPct ?: 0.0)
-                        Text(
-                            text = "${healthPct.toInt()}%",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        WavyBar(progress = (healthPct / 100.0).toFloat())
-                        Spacer(Modifier.height(12.dp))
-                        Caption(
-                            left = Format.capacityAgainstDesign(ui.capacityMah, ui.designMah, ui.units) ?: "",
-                            right = "",
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        val capacityConfidence = ui.capacityConfidence?.let {
-                            EstimateConfidence(
-                                level = it,
-                                spreadPct = ui.capacityErrorPct,
-                                basis = ui.capacityBasis ?: "",
+                if (!detail) WattHeader(title = "Health", supporting = verdict(ui), onSettings = onSettings)
+            }
+            if (!detail) {
+                item {
+                    WattCard(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .clickable { onOpenDetail?.invoke() },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                SectionLabel("Capacity")
+                                Spacer(Modifier.height(6.dp))
+                                if (ui.capacityMah != null && ui.designMah != null) {
+                                    Text(
+                                        text = "${(100.0 - (ui.lostPct ?: 0.0)).toInt()}%",
+                                        style = MaterialTheme.typography.displayLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Not measured",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = verdict(ui),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        ConfidenceLine(capacityConfidence)
-                        Spacer(Modifier.height(12.dp))
-                        val cycles = Format.cycles(ui.cyclesUsed)
-                        if (ui.lostPct != null && cycles != null) {
-                            NotMeasured(
-                                text = String.format(Locale.US, "%.1f%% lost over %s cycles.", ui.lostPct, trimCycles(cycles)),
+                    }
+                }
+            }
+
+            if (detail) {
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel("Capacity")
+                        Spacer(Modifier.height(6.dp))
+                        if (ui.capacityMah != null && ui.designMah != null) {
+                            val healthPct = 100.0 - (ui.lostPct ?: 0.0)
+                            Text(
+                                text = "${healthPct.toInt()}%",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
-                        } else {
-                            NotMeasured("Capacity is measured from charges that moved at least 15%.")
-                        }
-                    } else {
-                        UnmeasuredValue(
-                            reason = if (ui.designMah == null) {
-                                "This phone does not report a design capacity, so health cannot be stated as a " +
-                                    "percentage. Set it in Settings and Watt will compare its own measurements to it."
+                            Spacer(Modifier.height(16.dp))
+                            WavyBar(progress = (healthPct / 100.0).toFloat())
+                            Spacer(Modifier.height(12.dp))
+                            Caption(
+                                left = Format.capacityAgainstDesign(ui.capacityMah, ui.designMah, ui.units) ?: "",
+                                right = "",
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            val capacityConfidence = ui.capacityConfidence?.let {
+                                EstimateConfidence(
+                                    level = it,
+                                    spreadPct = ui.capacityErrorPct,
+                                    basis = ui.capacityBasis ?: "",
+                                )
+                            }
+                            ConfidenceLine(capacityConfidence)
+                            Spacer(Modifier.height(12.dp))
+                            val cycles = Format.cycles(ui.cyclesUsed)
+                            if (ui.lostPct != null && cycles != null) {
+                                NotMeasured(
+                                    text = String.format(Locale.US, "%.1f%% lost over %s cycles.", ui.lostPct, trimCycles(cycles)),
+                                )
                             } else {
-                                "No charge has moved enough charge yet. Watt measures capacity from the charge " +
-                                    "counter across a charge that adds at least 15%."
-                            },
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        WavyBar(progress = 0f)
+                                NotMeasured("Capacity is measured from charges that moved at least 15%.")
+                            }
+                        } else {
+                            UnmeasuredValue(
+                                reason = if (ui.designMah == null) {
+                                    "This phone does not report a design capacity, so health cannot be stated as a " +
+                                        "percentage. Set it in Settings and Watt will compare its own measurements to it."
+                                } else {
+                                    "No charge has moved enough charge yet. Watt measures capacity from the charge " +
+                                        "counter across a charge that adds at least 15%."
+                                },
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            WavyBar(progress = 0f)
+                        }
                     }
                 }
             }
