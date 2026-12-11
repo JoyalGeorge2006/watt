@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LinearWavyProgressIndicator
+import com.joyalgeorge.watt.ui.overlays.LocalWattMenu
 
 @Composable
 fun WattHeader(
@@ -83,6 +84,11 @@ fun WattHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        val menu = LocalWattMenu.current
+        if (menu != null) {
+            Spacer(Modifier.width(8.dp))
+            menu()
         }
         if (onSettings != null) {
             Spacer(Modifier.width(8.dp))

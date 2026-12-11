@@ -7,5 +7,6 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         MonitorService.start(context)
+        if (OverlayService.anyEnabled(context)) OverlayService.start(context)
     }
 }

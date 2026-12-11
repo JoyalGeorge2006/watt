@@ -15,12 +15,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.joyalgeorge.watt.domain.Confidence
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.TipPage
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.TipHost
 import com.joyalgeorge.watt.ui.components.TrendChart
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
@@ -47,6 +49,7 @@ fun HealthScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { TipHost(page = TipPage.HEALTH, ui = ui) }
             item {
                 WattHeader(title = "Health", supporting = verdict(ui), onSettings = onSettings)
             }
