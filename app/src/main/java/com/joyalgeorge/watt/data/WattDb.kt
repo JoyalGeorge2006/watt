@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.joyalgeorge.watt.domain.Sample
 
 /** Single table of raw measurements. Everything shown in the app is derived from these rows. */
-class WattDb(context: Context) : SQLiteOpenHelper(context, "watt.db", null, 1) {
+class WattDb(context: Context) : SQLiteOpenHelper(context, "watt.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -28,11 +28,60 @@ class WattDb(context: Context) : SQLiteOpenHelper(context, "watt.db", null, 1) {
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX idx_samples_ts ON samples(ts)")
+        createDerivedTables(db)
+    }
+
+    /**
+     * Version 2 adds the derived tables. The samples are never dropped by an upgrade: they are the
+     * measurements, and a migration that loses them loses the only thing this app cannot recompute.
+     */
+    private fun createDerivedTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS segments (
+                session_id INTEGER PRIMARY KEY,
+                start_ts INTEGER NOT NULL,
+                end_ts INTEGER NOT NULL,
+                start_level INTEGER NOT NULL,
+                end_level INTEGER NOT NULL,
+                added_uah INTEGER,
+                peak_w REAL,
+                duration_min INTEGER NOT NULL,
+                cycles REAL,
+                taper_start_pct INTEGER,
+                day TEXT NOT NULL,
+                curve TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_segments_start ON segments(start_ts)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS daily_rollups (
+                day TEXT PRIMARY KEY,
+                first_ts INTEGER NOT NULL,
+                last_ts INTEGER NOT NULL,
+                sample_count INTEGER NOT NULL,
+                min_level INTEGER,
+                max_level INTEGER,
+                charged_ms INTEGER,
+                discharge_ms INTEGER,
+                energy_uah INTEGER,
+                peak_w REAL,
+                screen_on_ms INTEGER,
+                screen_off_ms INTEGER,
+                deep_sleep_ms INTEGER,
+                built_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS samples")
-        onCreate(db)
+        if (oldVersion < 2) {
+            // Keep every sample; only add what version 2 needs.
+            createDerivedTables(db)
+        }
     }
 
     fun insert(sample: Sample) {
