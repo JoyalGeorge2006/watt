@@ -71,6 +71,7 @@ class MeasureRowsTest {
             onSettings = {},
             onThresholdChange = {},
             onOpenSession = {},
+            onOpenHistory = {},
             onExportCsv = {},
             onExportJson = {},
         )
