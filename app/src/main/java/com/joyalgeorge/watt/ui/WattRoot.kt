@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,16 +21,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.joyalgeorge.watt.WattApp
 import com.joyalgeorge.watt.data.ThemeChoice
+import com.joyalgeorge.watt.domain.Tutorial
 import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.export.Exporter
+import com.joyalgeorge.watt.overlay.OverlayActions
+import com.joyalgeorge.watt.overlay.OverlayReadings
+import com.joyalgeorge.watt.service.OverlayService
+import com.joyalgeorge.watt.ui.components.LocalTips
+import com.joyalgeorge.watt.ui.components.TipsState
 import com.joyalgeorge.watt.ui.components.WattDestination
+import com.joyalgeorge.watt.ui.overlays.LocalWattMenu
+import com.joyalgeorge.watt.ui.overlays.OverlayLook
+import com.joyalgeorge.watt.ui.overlays.OverlayMenuController
+import com.joyalgeorge.watt.ui.overlays.PermissionRefusedDialog
+import com.joyalgeorge.watt.ui.overlays.WattMenu
 import com.joyalgeorge.watt.ui.screens.ChargeScreen
 import com.joyalgeorge.watt.ui.screens.HealthScreen
 import com.joyalgeorge.watt.ui.screens.NowScreen
+import com.joyalgeorge.watt.ui.screens.OverlayConfigScreen
 import com.joyalgeorge.watt.ui.screens.SessionScreen
 import com.joyalgeorge.watt.ui.screens.SettingsScreen
 import com.joyalgeorge.watt.ui.screens.UseScreen
 import com.joyalgeorge.watt.ui.theme.WattTheme
+import com.joyalgeorge.watt.ui.tutorial.TutorialScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,6 +56,20 @@ fun WattRoot(app: WattApp) {
     var destination by remember { mutableStateOf(WattDestination.NOW) }
     var openSession by remember { mutableStateOf<SessionRow?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var overlayConfigOpen by remember { mutableStateOf(false) }
+    var tutorialOpen by remember { mutableStateOf(false) }
+    var dismissedTips by remember { mutableStateOf(app.prefs.dismissedTips) }
+    var overlayLook by remember {
+        mutableStateOf(
+            OverlayLook(
+                size = app.prefs.overlaySize,
+                interval = app.prefs.overlayInterval,
+                showLabels = app.prefs.overlayShowLabels,
+            )
+        )
+    }
+    var readings by remember { mutableStateOf<OverlayReadings?>(null) }
+    val overlays = remember { OverlayMenuController(app) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -62,6 +90,30 @@ fun WattRoot(app: WattApp) {
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             if (!granted) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!app.prefs.tutorialSeen) tutorialOpen = true
+    }
+
+    // The preview reads the same snapshot the service drew, and never an older one.
+    LaunchedEffect(overlayConfigOpen) {
+        while (overlayConfigOpen) {
+            readings = OverlayService.lastReading
+            overlays.refresh()
+            delay(1_000)
+        }
+    }
+
+    val overlayLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        overlays.onPermissionResult()
+    }
+
+    val openOverlaySettings: () -> Unit = {
+        overlays.refresh()
+        runCatching { overlayLauncher.launch(OverlayActions.permissionIntent(context)) }
     }
 
     var pendingSession by remember { mutableStateOf<SessionRow?>(null) }
@@ -120,100 +172,164 @@ fun WattRoot(app: WattApp) {
         scope.launch { ui = app.repository.ui() }
     }
 
+    val tips = TipsState(
+        dismissed = dismissedTips,
+        dismiss = { id ->
+            val next = dismissedTips + id
+            app.prefs.dismissedTips = next
+            dismissedTips = next
+        },
+        showAll = {
+            app.prefs.dismissedTips = emptySet()
+            dismissedTips = emptySet()
+        },
+    )
+
+    val menu: @Composable () -> Unit = {
+        WattMenu(
+            state = overlays.state(),
+            onToggleOverlay = { id, wanted -> overlays.toggle(id, wanted, openOverlaySettings) },
+            onConfigure = { overlayConfigOpen = true },
+            onReplayTutorial = { tutorialOpen = true },
+            onUnhideTips = { tips.showAll() },
+            tipsShowing = dismissedTips.size,
+        )
+    }
+
     WattTheme(theme = ui.theme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-            val session = openSession
-            when {
-                session != null -> SessionScreen(
-                    session = session,
-                    ui = ui,
-                    onBack = { openSession = null },
-                    onExportCsv = { startCsvExport(session) },
-                    onExportJson = { startJsonExport(session) },
-                )
-
-                settingsOpen -> SettingsScreen(
-                    ui = ui,
-                    onBack = { settingsOpen = false },
-                    onThemeChange = { choice ->
-                        app.prefs.theme = choice
-                        ui = ui.copy(theme = choice)
-                    },
-                    onUnitsChange = { units ->
-                        app.prefs.units = units
-                        ui = ui.copy(units = units)
-                    },
-                    onThresholdChange = { value ->
-                        app.prefs.alarmThreshold = value
-                        ui = ui.copy(alarmThreshold = value)
-                    },
-                    onQuietHoursChange = { start, end ->
-                        app.prefs.quietStart = start
-                        app.prefs.quietEnd = end
-                        ui = ui.copy(quietStart = start, quietEnd = end)
-                    },
-                    onDesignCapacityChange = { value ->
-                        app.prefs.designCapacityOverride = value
-                        refresh()
-                    },
-                    onCalibrate = {
-                        scope.launch {
-                            app.repository.recalibrate()
-                            refresh()
-                        }
-                    },
-                    onExportCsv = { startCsvExport(null) },
-                    onExportJson = { startJsonExport(null) },
-                    onReset = {
-                        scope.launch {
-                            app.repository.clearHistory()
-                            app.prefs.lastCalibrationTs = null
-                            refresh()
-                        }
-                    },
-                )
-
-                else -> when (destination) {
-                    WattDestination.NOW -> NowScreen(
+        CompositionLocalProvider(
+            LocalWattMenu provides menu,
+            LocalTips provides tips,
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                val session = openSession
+                when {
+                    session != null -> SessionScreen(
+                        session = session,
                         ui = ui,
-                        onSelect = { destination = it },
-                        onSettings = { settingsOpen = true },
+                        onBack = { openSession = null },
+                        onExportCsv = { startCsvExport(session) },
+                        onExportJson = { startJsonExport(session) },
+                    )
+
+                    settingsOpen -> SettingsScreen(
+                        ui = ui,
+                        onBack = { settingsOpen = false },
+                        onThemeChange = { choice ->
+                            app.prefs.theme = choice
+                            ui = ui.copy(theme = choice)
+                        },
+                        onUnitsChange = { units ->
+                            app.prefs.units = units
+                            ui = ui.copy(units = units)
+                        },
                         onThresholdChange = { value ->
                             app.prefs.alarmThreshold = value
                             ui = ui.copy(alarmThreshold = value)
                         },
-                    )
-
-                    WattDestination.HEALTH -> HealthScreen(
-                        ui = ui,
-                        onSelect = { destination = it },
-                        onSettings = { settingsOpen = true },
-                    )
-
-                    WattDestination.USE -> UseScreen(
-                        ui = ui,
-                        onSelect = { destination = it },
-                        onSettings = { settingsOpen = true },
-                        onGrantUsageAccess = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        onQuietHoursChange = { start, end ->
+                            app.prefs.quietStart = start
+                            app.prefs.quietEnd = end
+                            ui = ui.copy(quietStart = start, quietEnd = end)
+                        },
+                        onDesignCapacityChange = { value ->
+                            app.prefs.designCapacityOverride = value
+                            refresh()
+                        },
+                        onCalibrate = {
+                            scope.launch {
+                                app.repository.recalibrate()
+                                refresh()
+                            }
+                        },
+                        onExportCsv = { startCsvExport(null) },
+                        onExportJson = { startJsonExport(null) },
+                        onReset = {
+                            scope.launch {
+                                app.repository.clearHistory()
+                                app.prefs.lastCalibrationTs = null
+                                refresh()
                             }
                         },
                     )
 
-                    WattDestination.CHARGE -> ChargeScreen(
-                        ui = ui,
-                        onSelect = { destination = it },
-                        onSettings = { settingsOpen = true },
-                        onThresholdChange = { value ->
-                            app.prefs.alarmThreshold = value
-                            ui = ui.copy(alarmThreshold = value)
+                    overlayConfigOpen -> OverlayConfigScreen(
+                        state = overlays.state(),
+                        look = overlayLook,
+                        readings = readings,
+                        onBack = { overlayConfigOpen = false },
+                        onToggleOverlay = { id, wanted -> overlays.toggle(id, wanted, openOverlaySettings) },
+                        onRequestPermission = openOverlaySettings,
+                        onLookChange = { look ->
+                            overlayLook = look
+                            app.prefs.overlaySize = look.size
+                            app.prefs.overlayInterval = look.interval
+                            app.prefs.overlayShowLabels = look.showLabels
+                            OverlayService.refresh(context)
                         },
-                        onOpenSession = { openSession = it },
-                        onExportCsv = { startCsvExport(null) },
-                        onExportJson = { startJsonExport(null) },
                     )
+
+                    tutorialOpen -> TutorialScreen(
+                        steps = Tutorial.steps,
+                        canDrawOverlays = overlays.canDrawOverlays,
+                        onRequestOverlays = openOverlaySettings,
+                        onDone = {
+                            tutorialOpen = false
+                            app.prefs.tutorialSeen = true
+                        },
+                    )
+
+                    else -> when (destination) {
+                        WattDestination.NOW -> NowScreen(
+                            ui = ui,
+                            onSelect = { destination = it },
+                            onSettings = { settingsOpen = true },
+                            onThresholdChange = { value ->
+                                app.prefs.alarmThreshold = value
+                                ui = ui.copy(alarmThreshold = value)
+                            },
+                        )
+
+                        WattDestination.HEALTH -> HealthScreen(
+                            ui = ui,
+                            onSelect = { destination = it },
+                            onSettings = { settingsOpen = true },
+                        )
+
+                        WattDestination.USE -> UseScreen(
+                            ui = ui,
+                            onSelect = { destination = it },
+                            onSettings = { settingsOpen = true },
+                            onGrantUsageAccess = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                }
+                            },
+                        )
+
+                        WattDestination.CHARGE -> ChargeScreen(
+                            ui = ui,
+                            onSelect = { destination = it },
+                            onSettings = { settingsOpen = true },
+                            onThresholdChange = { value ->
+                                app.prefs.alarmThreshold = value
+                                ui = ui.copy(alarmThreshold = value)
+                            },
+                            onOpenSession = { openSession = it },
+                            onExportCsv = { startCsvExport(null) },
+                            onExportJson = { startJsonExport(null) },
+                        )
+                    }
                 }
+            }
+
+            val refused = overlays.refused
+            if (refused != null) {
+                PermissionRefusedDialog(
+                    id = refused,
+                    onRetry = { overlays.retryPermission(openOverlaySettings) },
+                    onDismiss = { overlays.dismissRefusal() },
+                )
             }
         }
     }

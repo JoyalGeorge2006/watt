@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.TipPage
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.HourAxis
@@ -30,6 +31,7 @@ import com.joyalgeorge.watt.ui.components.HourlyBars
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.TipHost
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -55,6 +57,7 @@ fun UseScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { TipHost(page = TipPage.USE, ui = ui) }
             item {
                 WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
             }

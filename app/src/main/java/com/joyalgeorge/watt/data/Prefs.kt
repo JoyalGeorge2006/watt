@@ -1,6 +1,8 @@
 package com.joyalgeorge.watt.data
 
 import android.content.Context
+import com.joyalgeorge.watt.domain.OverlayInterval
+import com.joyalgeorge.watt.domain.OverlaySize
 import com.joyalgeorge.watt.domain.Units
 
 enum class ThemeChoice { SYSTEM, DARK, LIGHT }
@@ -69,6 +71,44 @@ class Prefs(context: Context) {
     var monitorPrompted: Boolean
         get() = prefs.getBoolean("monitorPrompted", false)
         set(value) = prefs.edit().putBoolean("monitorPrompted", value).apply()
+
+    /** Overlays are off until the user turns one on in the menu. */
+    var overlayCurrent: Boolean
+        get() = prefs.getBoolean("overlayCurrent", false)
+        set(value) = prefs.edit().putBoolean("overlayCurrent", value).apply()
+
+    var overlayCores: Boolean
+        get() = prefs.getBoolean("overlayCores", false)
+        set(value) = prefs.edit().putBoolean("overlayCores", value).apply()
+
+    var overlayProcess: Boolean
+        get() = prefs.getBoolean("overlayProcess", false)
+        set(value) = prefs.edit().putBoolean("overlayProcess", value).apply()
+
+    var overlaySize: OverlaySize
+        get() = runCatching { OverlaySize.valueOf(prefs.getString("overlaySize", OverlaySize.REGULAR.name)!!) }
+            .getOrDefault(OverlaySize.REGULAR)
+        set(value) = prefs.edit().putString("overlaySize", value.name).apply()
+
+    var overlayInterval: OverlayInterval
+        get() = runCatching {
+            OverlayInterval.valueOf(prefs.getString("overlayInterval", OverlayInterval.NORMAL.name)!!)
+        }.getOrDefault(OverlayInterval.NORMAL)
+        set(value) = prefs.edit().putString("overlayInterval", value.name).apply()
+
+    var overlayShowLabels: Boolean
+        get() = prefs.getBoolean("overlayShowLabels", true)
+        set(value) = prefs.edit().putBoolean("overlayShowLabels", value).apply()
+
+    /** True once the tutorial has been through once; the menu can replay it any time. */
+    var tutorialSeen: Boolean
+        get() = prefs.getBoolean("tutorialSeen", false)
+        set(value) = prefs.edit().putBoolean("tutorialSeen", value).apply()
+
+    /** Tip cards the user has put away. "Unhide tip cards" empties this. */
+    var dismissedTips: Set<String>
+        get() = prefs.getStringSet("dismissedTips", emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet("dismissedTips", value.toSet()).apply()
 
     fun clearAll() = prefs.edit().clear().apply()
 }

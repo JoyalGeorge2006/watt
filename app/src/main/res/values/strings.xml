@@ -6,4 +6,6 @@
     <string name="notif_monitor_title">Measuring your battery</string>
     <string name="notif_monitor_text">Watt records level, current and temperature so its figures come from your phone.</string>
     <string name="notif_alarm_channel_name">Charge alarm</string>
+    <string name="notif_overlay_title">Overlays on</string>
+    <string name="notif_overlay_text">Current, CPU cores and process CPU stay on top of other apps until you switch them off.</string>
 </resources>
