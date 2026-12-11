@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.domain.PartialSet
+import com.joyalgeorge.watt.domain.TipPage
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.AppAttributionCard
 import com.joyalgeorge.watt.ui.components.ConfidenceChip
@@ -36,6 +37,7 @@ import com.joyalgeorge.watt.ui.components.PartialNote
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.UnmeasuredValue
+import com.joyalgeorge.watt.ui.components.TipHost
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -61,6 +63,7 @@ fun UseScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { TipHost(page = TipPage.USE, ui = ui) }
             item {
                 WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
             }

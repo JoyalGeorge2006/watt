@@ -21,6 +21,7 @@ import com.joyalgeorge.watt.domain.FullChargeAdvice
 import com.joyalgeorge.watt.domain.HealthReport
 import com.joyalgeorge.watt.domain.TopOffReport
 import com.joyalgeorge.watt.domain.TopOffState
+import com.joyalgeorge.watt.domain.TipPage
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.DailyWearBars
@@ -32,6 +33,7 @@ import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.SessionScatter
 import com.joyalgeorge.watt.ui.components.ConfidenceLine
 import com.joyalgeorge.watt.ui.components.PlatformHealthCard
+import com.joyalgeorge.watt.ui.components.TipHost
 import com.joyalgeorge.watt.ui.components.TrendChart
 import com.joyalgeorge.watt.ui.components.UnmeasuredValue
 import com.joyalgeorge.watt.ui.components.WattCard
@@ -62,6 +64,7 @@ fun HealthScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { TipHost(page = TipPage.HEALTH, ui = ui) }
             item {
                 WattHeader(title = "Health", supporting = verdict(ui), onSettings = onSettings)
             }

@@ -58,6 +58,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import com.joyalgeorge.watt.domain.EstimateConfidence
 import com.joyalgeorge.watt.domain.PartialSet
 import com.joyalgeorge.watt.domain.label
+import com.joyalgeorge.watt.ui.overlays.LocalWattMenu
 
 @Composable
 fun WattHeader(
@@ -86,6 +87,11 @@ fun WattHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        val menu = LocalWattMenu.current
+        if (menu != null) {
+            Spacer(Modifier.width(8.dp))
+            menu()
         }
         if (onSettings != null) {
             Spacer(Modifier.width(8.dp))

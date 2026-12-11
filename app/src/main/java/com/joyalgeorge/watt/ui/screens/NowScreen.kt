@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.TipPage
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.ChargeAlarmCard
@@ -29,6 +30,7 @@ import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.UnmeasuredValue
+import com.joyalgeorge.watt.ui.components.TipHost
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -54,6 +56,7 @@ fun NowScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { TipHost(page = TipPage.NOW, ui = ui) }
             item {
                 WattHeader(
                     title = "Now",

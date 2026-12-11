@@ -172,7 +172,7 @@ val LocalWattColors = staticCompositionLocalOf { DarkSemantic }
 fun semanticColorsFor(dark: Boolean): WattSemanticColors = if (dark) DarkSemantic else LightSemantic
 
 /** A resolved palette and whether it came from the wallpaper. */
-data class WattScheme(val scheme: ColorScheme, val dynamic: Boolean)
+data class WattPalette(val scheme: ColorScheme, val dynamic: Boolean)
 
 object WattThemes {
 
@@ -181,14 +181,14 @@ object WattThemes {
      * The dynamic call is wrapped because a device or a preview can refuse it, and a refusal must
      * fall back to the amber palette rather than crash the app.
      */
-    fun schemeFor(context: Context, dark: Boolean, appearance: Appearance): WattScheme {
+    fun schemeFor(context: Context, dark: Boolean, appearance: Appearance): WattPalette {
         if (appearance == Appearance.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val dynamic = runCatching {
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }.getOrNull()
-            if (dynamic != null) return WattScheme(dynamic, true)
+            if (dynamic != null) return WattPalette(dynamic, true)
         }
-        return WattScheme(if (dark) WattDark else WattLight, false)
+        return WattPalette(if (dark) WattDark else WattLight, false)
     }
 }
 
@@ -217,6 +217,28 @@ fun WattTheme(
         }
     }
     CompositionLocalProvider(LocalWattColors provides semanticColorsFor(dark)) {
-        MaterialTheme(colorScheme = colors, typography = WattTypography, content = content)
+        MaterialTheme(colorScheme = colors, typography = WattTypography) {
+            // Publish the scheme that is actually in effect, so anything drawing outside a
+            // composition - the overlay service owns a window of its own - follows the same colours
+            // as every screen, a wallpaper-derived scheme included.
+            val active = MaterialTheme.colorScheme
+            SideEffect { WattScheme.publish(active) }
+            content()
+        }
+    }
+}
+
+/**
+ * The colour scheme the app is drawing with right now. The overlay service draws in a window of its
+ * own, outside any composition, so it reads the scheme here instead of keeping a second copy of the
+ * app's colours that could drift from the screens.
+ */
+object WattScheme {
+    @Volatile
+    var current: ColorScheme? = null
+        private set
+
+    fun publish(scheme: ColorScheme) {
+        current = scheme
     }
 }
