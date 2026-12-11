@@ -132,5 +132,15 @@ class Prefs(context: Context) {
         get() = prefs.getStringSet("dismissedTips", emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet("dismissedTips", value.toSet()).apply()
 
+    /** Hide the persistent recording notice: it moves to a suppressed channel, the alarm keeps firing. */
+    var hideMonitorNotification: Boolean
+        get() = prefs.getBoolean("hideMonitorNotification", false)
+        set(value) = prefs.edit().putBoolean("hideMonitorNotification", value).apply()
+
+    /** Set the one time Watt asks Android for a battery-optimisation exemption. It never asks twice. */
+    var batteryExemptionAsked: Boolean
+        get() = prefs.getBoolean("batteryExemptionAsked", false)
+        set(value) = prefs.edit().putBoolean("batteryExemptionAsked", value).apply()
+
     fun clearAll() = prefs.edit().clear().apply()
 }

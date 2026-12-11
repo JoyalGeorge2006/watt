@@ -1,15 +1,19 @@
 package com.joyalgeorge.watt
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.provider.Settings
 import com.joyalgeorge.watt.data.BatteryReader
 import com.joyalgeorge.watt.data.Prefs
 import com.joyalgeorge.watt.data.Repository
 import com.joyalgeorge.watt.data.RollupStore
 import com.joyalgeorge.watt.service.RollupWork
 import com.joyalgeorge.watt.data.WattDb
+import com.joyalgeorge.watt.service.Channels
 
 class WattApp : Application() {
 
@@ -37,30 +41,40 @@ class WattApp : Application() {
         runCatching { RollupWork.schedule(this) }
     }
 
+    /** Creates every channel from [Channels.specs]; the rules live there so they can be tested. */
     private fun createChannels() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val monitor = NotificationChannel(
-            CHANNEL_MONITOR,
-            getString(R.string.notif_channel_monitor),
-            NotificationManager.IMPORTANCE_MIN,
-        ).apply {
-            description = "Silent status while Watt is recording measurements."
-            setShowBadge(false)
+        Channels.specs().forEach { spec ->
+            val channel = NotificationChannel(
+                spec.id,
+                getString(spec.nameRes),
+                spec.importance,
+            ).apply {
+                description = getString(spec.descriptionRes)
+                setShowBadge(spec.showBadge)
+                if (spec.bypassDnd) {
+                    // An alarm-usage sound is what makes the channel a real Do Not Disturb exception
+                    // once the user has granted Watt notification policy access.
+                    setBypassDnd(true)
+                    enableVibration(true)
+                    setSound(
+                        Settings.System.DEFAULT_ALARM_ALERT_URI,
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            }
+            manager.createNotificationChannel(channel)
         }
-        val alarm = NotificationChannel(
-            CHANNEL_ALARM,
-            getString(R.string.notif_channel_alarm),
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "Tells you when your battery reaches the charge alarm."
-        }
-        manager.createNotificationChannel(monitor)
-        manager.createNotificationChannel(alarm)
     }
 
     companion object {
-        const val CHANNEL_MONITOR = "watt.monitor"
-        const val CHANNEL_ALARM = "watt.alarm"
+        /** Channel ids live in [Channels]; these stay for the code that already refers to them. */
+        const val CHANNEL_MONITOR = Channels.MONITOR
+        const val CHANNEL_ALARM = Channels.ALARM
 
         lateinit var instance: WattApp
             private set

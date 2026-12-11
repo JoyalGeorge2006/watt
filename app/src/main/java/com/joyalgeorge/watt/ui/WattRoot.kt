@@ -29,6 +29,8 @@ import com.joyalgeorge.watt.overlay.OverlayReadings
 import com.joyalgeorge.watt.service.OverlayService
 import com.joyalgeorge.watt.ui.components.LocalTips
 import com.joyalgeorge.watt.ui.components.TipsState
+import com.joyalgeorge.watt.service.MonitorService
+import com.joyalgeorge.watt.service.PowerPolicy
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.overlays.LocalWattMenu
 import com.joyalgeorge.watt.ui.overlays.OverlayLook
@@ -273,6 +275,20 @@ fun WattRoot(app: WattApp) {
                                 app.repository.recalibrate()
                                 refresh()
                             }
+                        },
+                        onHideNotificationChange = { hidden ->
+                            app.prefs.hideMonitorNotification = hidden
+                            ui = ui.copy(hideMonitorNotification = hidden)
+                        },
+                        onAskBatteryExemption = {
+                            runCatching { context.startActivity(PowerPolicy.exemptionIntent(context)) }
+                        },
+                        onBatteryPromptDismiss = {
+                            app.prefs.batteryExemptionAsked = true
+                            ui = ui.copy(batteryExemptionAsked = true)
+                        },
+                        onOpenDndAccess = {
+                            runCatching { context.startActivity(PowerPolicy.dndAccessIntent()) }
                         },
                         onExportCsv = { startCsvExport(null) },
                         onExportJson = { startJsonExport(null) },
