@@ -39,9 +39,10 @@ class TipCardRenderTest {
                 TipCard(tip = timeLeftTip, onDismiss = { dismissed += 1 })
             }
         }
-        compose.onNodeWithText("Tip").assertIsDisplayed()
         compose.onNodeWithText(timeLeftTip.title).assertIsDisplayed()
-        compose.onNodeWithText(timeLeftTip.body).assertIsDisplayed()
+        compose.onNodeWithText("Got it").assertIsDisplayed()
+        // The explanation is not on the card face: a tip is one line with the action at the end.
+        compose.onNodeWithText(timeLeftTip.body).assertDoesNotExist()
         compose.saveScreenshot("tip-1-card")
         compose.onNodeWithText("Got it").performClick()
         assertEquals(1, dismissed)

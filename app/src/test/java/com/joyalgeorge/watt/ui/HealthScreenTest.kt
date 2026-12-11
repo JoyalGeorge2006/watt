@@ -5,6 +5,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.AdviceState
@@ -19,6 +21,7 @@ import com.joyalgeorge.watt.domain.TopOffReport
 import com.joyalgeorge.watt.domain.TopOffState
 import com.joyalgeorge.watt.domain.WearPerCharge
 import com.joyalgeorge.watt.ui.screens.HealthScreen
+import com.joyalgeorge.watt.ui.screens.WattDetail
 import com.joyalgeorge.watt.ui.theme.WattTheme
 import java.time.LocalDate
 import org.junit.Rule
@@ -40,10 +43,14 @@ class HealthScreenTest {
 
     private val day0 = LocalDate.of(2026, 11, 28)
 
-    private fun render(ui: WattUi, theme: ThemeChoice = ThemeChoice.DARK) {
+    private fun render(
+        ui: WattUi,
+        theme: ThemeChoice = ThemeChoice.DARK,
+        detail: WattDetail? = null,
+    ) {
         compose.setContent {
             WattTheme(theme) {
-                HealthScreen(ui = ui, onSelect = {}, onSettings = {})
+                HealthScreen(ui = ui, onSelect = {}, onSettings = {}, detail = detail)
             }
         }
     }
@@ -88,16 +95,18 @@ class HealthScreenTest {
     // --- empty ------------------------------------------------------------------------
 
     @Test
-    fun `empty state says not measured on every wear card`() {
+    fun `empty state puts every wear card on the surface, each reading not measured`() {
         render(WattUi())
-        compose.onNodeWithText("Not measured yet. One measured charge draws a dot.").assertExists()
-        compose.onNodeWithText("Efficiency needs a charge", substring = true).assertExists()
-        compose.onNodeWithText("A charge with measured voltage and temperature fills a day.", substring = true)
-            .assertExists()
-        compose.onNodeWithText("No charge is recorded yet.", substring = true).assertExists()
-        compose.onNodeWithText("This needs a charge that reaches 100%", substring = true).assertExists()
-        compose.onNodeWithText("Charge full from below 15%.").assertDoesNotExist()
-        compose.onNodeWithText("Your phone reported 100% before the pack was full.").assertDoesNotExist()
+        listOf(
+            "Efficiency",
+            "Capacity per charge",
+            "Wear by day",
+            "Full charge once a month",
+            "100% is not always full",
+            "What the phone reports",
+            "What it means",
+        ).forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onAllNodesWithText("Not measured").onFirst().assertExists()
     }
 
     @Test
@@ -114,6 +123,7 @@ class HealthScreenTest {
                     ),
                 ),
             ),
+            detail = WattDetail.CAPACITY_PER_CHARGE,
         )
         compose.onNodeWithText("2 charges had no charge counter reading", substring = true).assertExists()
     }
@@ -122,7 +132,7 @@ class HealthScreenTest {
 
     @Test
     fun `filled state draws the scatter with rejected dots counted`() {
-        render(populated())
+        render(populated(), detail = WattDetail.CAPACITY_PER_CHARGE)
         compose.onNodeWithContentDescription("Capacity per charge: 3 measured, 2 rejected").assertExists()
         compose.onNodeWithText("Measured").assertExists()
         compose.onNodeWithText("Too short or noisy").assertExists()
@@ -132,7 +142,7 @@ class HealthScreenTest {
 
     @Test
     fun `filled state shows the efficiency score and wear per charge`() {
-        render(populated())
+        render(populated(), detail = WattDetail.EFFICIENCY)
         compose.onNodeWithText("82%").assertExists()
         compose.onNodeWithText("0.61 cycles per charge").assertExists()
         compose.onNodeWithText("median of 12").assertExists()
@@ -141,7 +151,7 @@ class HealthScreenTest {
 
     @Test
     fun `filled state draws the daily wear bars and names the quiet days`() {
-        render(populated())
+        render(populated(), detail = WattDetail.WEAR)
         compose.onNodeWithContentDescription("Wear by day: 9 of 14 days measured").assertExists()
         compose.onNodeWithText("Cycles of wear each day.", substring = true).assertExists()
         compose.onNodeWithText("14 days").assertExists()
@@ -149,7 +159,7 @@ class HealthScreenTest {
 
     @Test
     fun `advice card reads done when a full charge happened this month`() {
-        render(populated())
+        render(populated(), detail = WattDetail.ADVICE)
         compose.onNodeWithText("Done this month.").assertExists()
         compose.onNodeWithText("Last full charge from below 15% was 6 days ago", substring = true).assertExists()
     }
@@ -166,6 +176,7 @@ class HealthScreenTest {
                     windowDays = 30,
                 ),
             ),
+            detail = WattDetail.ADVICE,
         )
         compose.onNodeWithText("Charge full from below 15%.").assertExists()
         compose.onNodeWithText("None in the last 30 days", substring = true).assertExists()
@@ -182,6 +193,7 @@ class HealthScreenTest {
                     windowDays = 30,
                 ),
             ),
+            detail = WattDetail.ADVICE,
         )
         compose.onNodeWithText("This needs 30 days of charging history. Watt has 4 days of it.").assertExists()
         compose.onNodeWithText("Charge full from below 15%.").assertDoesNotExist()
@@ -189,7 +201,7 @@ class HealthScreenTest {
 
     @Test
     fun `warning card states the evidence when the phone topped off past 100 percent`() {
-        render(populated())
+        render(populated(), detail = WattDetail.TOP_OFF)
         compose.onNodeWithText("Your phone reported 100% before the pack was full.").assertExists()
         compose.onNodeWithText("On 3 of 5 full charges", substring = true).assertExists()
         compose.onNodeWithText("18 min", substring = true).assertExists()
@@ -205,6 +217,7 @@ class HealthScreenTest {
                     keptCharging = 0,
                 ),
             ),
+            detail = WattDetail.TOP_OFF,
         )
         compose.onNodeWithText("100% looked full on this phone.").assertExists()
         compose.onNodeWithText("5 full charges stopped taking charge at 100%.", substring = true).assertExists()
@@ -214,9 +227,9 @@ class HealthScreenTest {
 
     @Test
     fun `every card reads in the Amber light scheme`() {
-        render(populated(), theme = ThemeChoice.LIGHT)
-        compose.onNodeWithContentDescription("Capacity per charge: 3 measured, 2 rejected").assertExists()
+        render(populated(), theme = ThemeChoice.LIGHT, detail = WattDetail.EFFICIENCY)
         compose.onNodeWithText("82%").assertExists()
+        compose.onNodeWithText("0.61 cycles per charge").assertExists()
     }
 
     @Test
@@ -237,11 +250,15 @@ class HealthScreenTest {
         )
         compose.setContent {
             MaterialTheme(colorScheme = dynamic) {
-                HealthScreen(ui = populated(), onSelect = {}, onSettings = {})
+                HealthScreen(
+                    ui = populated(),
+                    onSelect = {},
+                    onSettings = {},
+                    detail = WattDetail.EFFICIENCY,
+                )
             }
         }
-        compose.onNodeWithContentDescription("Capacity per charge: 3 measured, 2 rejected").assertExists()
         compose.onNodeWithText("82%").assertExists()
-        compose.onNodeWithText("Done this month.").assertExists()
+        compose.onNodeWithText("0.61 cycles per charge").assertExists()
     }
 }

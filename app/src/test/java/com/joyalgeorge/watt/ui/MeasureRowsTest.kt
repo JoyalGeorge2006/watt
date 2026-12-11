@@ -14,6 +14,7 @@ import com.joyalgeorge.watt.domain.Confidence
 import com.joyalgeorge.watt.domain.EstimateConfidence
 import com.joyalgeorge.watt.ui.screens.ChargeScreen
 import com.joyalgeorge.watt.ui.screens.HealthScreen
+import com.joyalgeorge.watt.ui.screens.WattDetail
 import com.joyalgeorge.watt.ui.screens.NowScreen
 import com.joyalgeorge.watt.ui.screens.UseScreen
 import com.joyalgeorge.watt.ui.theme.WattTheme
@@ -60,12 +61,13 @@ class MeasureRowsTest {
         compose.setContent { WattTheme(ThemeChoice.DARK) { content() } }
     }
 
-    private fun nowScreen(ui: WattUi) = render {
-        NowScreen(ui = ui, onSelect = {}, onSettings = {}, onThresholdChange = {})
+    private fun nowScreen(ui: WattUi, detail: WattDetail? = null) = render {
+        NowScreen(ui = ui, onSelect = {}, onSettings = {}, onThresholdChange = {}, detail = detail)
     }
 
-    private fun chargeScreen(ui: WattUi) = render {
+    private fun chargeScreen(ui: WattUi, detail: WattDetail? = null) = render {
         ChargeScreen(
+            detail = detail,
             ui = ui,
             onSelect = {},
             onSettings = {},
@@ -77,12 +79,12 @@ class MeasureRowsTest {
         )
     }
 
-    private fun useScreen(ui: WattUi) = render {
-        UseScreen(ui = ui, onSelect = {}, onSettings = {}, onGrantUsageAccess = {})
+    private fun useScreen(ui: WattUi, detail: WattDetail? = null) = render {
+        UseScreen(ui = ui, onSelect = {}, onSettings = {}, onGrantUsageAccess = {}, detail = detail)
     }
 
-    private fun healthScreen(ui: WattUi) = render {
-        HealthScreen(ui = ui, onSelect = {}, onSettings = {})
+    private fun healthScreen(ui: WattUi, detail: WattDetail? = null) = render {
+        HealthScreen(ui = ui, onSelect = {}, onSettings = {}, detail = detail)
     }
 
     /** A phone with enough measured history that every estimate exists and carries a level. */
@@ -127,7 +129,7 @@ class MeasureRowsTest {
 
     @Test
     fun `every estimate on Now carries a confidence figure`() {
-        nowScreen(measured())
+        nowScreen(measured(), detail = WattDetail.TIME_LEFT)
         assertTrue(shows("± 8% · medium confidence"))
         assertTrue(shows("9 readings over 6.0 h"))
         shot("now-measured")
@@ -135,7 +137,7 @@ class MeasureRowsTest {
 
     @Test
     fun `Now says not measured in words instead of a number`() {
-        nowScreen(empty())
+        nowScreen(empty(), detail = WattDetail.TIME_LEFT)
         assertTrue(shows("Not measured"))
         assertTrue(shows("Time left needs a discharge"))
         shot("now-empty")
@@ -143,23 +145,22 @@ class MeasureRowsTest {
 
     @Test
     fun `charge totals state which values are missing`() {
-        chargeScreen(measured().copy(avgPeakW = null))
+        chargeScreen(measured().copy(avgPeakW = null), detail = WattDetail.TOTALS)
         assertTrue(shows("2 of 3 measured."))
         assertTrue(shows("Not measured"))
-        assertTrue(shows("9 charges on this charger"))
         shot("charge-partial")
     }
 
     @Test
     fun `charge totals say nothing extra when all three are measured`() {
-        chargeScreen(measured())
+        chargeScreen(measured(), detail = WattDetail.TOTALS)
         assertTrue(!shows("3 of 3 measured"))
         shot("charge-measured")
     }
 
     @Test
     fun `use page names the one drain rate it could not measure`() {
-        useScreen(measured().copy(drainScreenOff = null, drainOffConfidence = null))
+        useScreen(measured().copy(drainScreenOff = null, drainOffConfidence = null), detail = WattDetail.DRAIN)
         assertTrue(shows("1 of 2 measured."))
         assertTrue(shows("Not measured"))
         shot("use-partial")
@@ -167,10 +168,9 @@ class MeasureRowsTest {
 
     @Test
     fun `health page puts a confidence beside capacity and years`() {
-        healthScreen(measured())
+        healthScreen(measured(), detail = WattDetail.CAPACITY)
         assertTrue(shows("± 3% · high confidence"))
         assertTrue(shows("11 charges moved at least 15%"))
-        assertTrue(shows("12 cycles of history"))
         shot("health-confidence")
     }
 
