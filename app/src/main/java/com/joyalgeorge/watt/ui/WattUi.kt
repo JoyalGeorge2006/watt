@@ -5,6 +5,7 @@ import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.AppUse
 import com.joyalgeorge.watt.domain.Confidence
 import com.joyalgeorge.watt.domain.DeepSleep
+import com.joyalgeorge.watt.domain.HealthReport
 import com.joyalgeorge.watt.domain.TrendPoint
 import com.joyalgeorge.watt.domain.Units
 
@@ -154,4 +155,7 @@ data class WattUi(
 
     val sampleCount: Int = 0,
     val firstSampleTs: Long? = null,
+
+    /** Wear side of the Health page: scatter, efficiency, daily wear, advice, 100% warning. */
+    val health: HealthReport = HealthReport(),
 )

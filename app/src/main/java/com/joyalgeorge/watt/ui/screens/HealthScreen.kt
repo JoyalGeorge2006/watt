@@ -13,21 +13,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.joyalgeorge.watt.domain.AdviceState
 import com.joyalgeorge.watt.domain.Confidence
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.domain.FullChargeAdvice
+import com.joyalgeorge.watt.domain.HealthReport
+import com.joyalgeorge.watt.domain.TopOffReport
+import com.joyalgeorge.watt.domain.TopOffState
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.Caption
+import com.joyalgeorge.watt.ui.components.DailyWearBars
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
+import com.joyalgeorge.watt.ui.components.ScatterLegend
 import com.joyalgeorge.watt.ui.components.SectionLabel
-import com.joyalgeorge.watt.ui.components.CapacityScatter
-import com.joyalgeorge.watt.ui.components.TrendChart
+import com.joyalgeorge.watt.ui.components.SessionScatter
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
 import com.joyalgeorge.watt.ui.components.WattNavBar
 import com.joyalgeorge.watt.ui.components.WavyBar
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 @Composable
@@ -36,6 +44,7 @@ fun HealthScreen(
     onSelect: (WattDestination) -> Unit,
     onSettings: () -> Unit,
 ) {
+    val health = ui.health
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = { WattNavBar(WattDestination.HEALTH, onSelect) },
@@ -107,92 +116,11 @@ fun HealthScreen(
                     }
                 }
             }
-            item {
-                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SectionLabel(
-                        text = "Capacity by charge",
-                        trailing = if (ui.capacityPoints.isNotEmpty()) {
-                        val rejected = ui.capacityPoints.count { it.rejected }
-                        "${ui.capacityPoints.size} charges" + (if (rejected > 0) ", $rejected grey" else "")
-                    } else {
-                        null
-                    },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (ui.capacityPoints.size >= 2) {
-                        CapacityScatter(points = ui.capacityPoints)
-                        Spacer(Modifier.height(8.dp))
-                        Caption(
-                            left = "First charge ${Format.capacityShare(ui.trend.first().mah, ui.designMah, ui.units) ?: "—"}",
-                            right = "Latest ${Format.capacityShare(ui.trend.last().mah, ui.designMah, ui.units) ?: "—"}",
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        NotMeasured(
-                            "One dot per charge. Grey dots are charges that moved too little charge, or had no " +
-                                "charge counter, to measure capacity.",
-                        )
-                    } else {
-                        EmptyChartPlaceholder("Not measured yet. Two charges that moved enough charge draw the dots.")
-                    }
-                }
-            }
-            item {
-                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SectionLabel("Efficiency", trailing = "last 30 days")
-                    Spacer(Modifier.height(8.dp))
-                    val efficiency = ui.efficiencyPct
-                    if (efficiency != null) {
-                        Text(
-                            text = String.format(Locale.US, "%.0f%%", efficiency),
-                            style = MaterialTheme.typography.displayMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        NotMeasured(
-                            "Percent charged divided by the wear it cost. Below 100% means some of the charge " +
-                                "went somewhere other than the battery.",
-                        )
-                    } else {
-                        NotMeasured("Not measured yet. This needs measured capacity and a month of charges.")
-                    }
-                }
-            }
-            if (ui.wantsFullChargeFromLow) {
-                item {
-                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        SectionLabel("Worth doing", trailing = "this month")
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "One full charge from below 15% would help.",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        NotMeasured(
-                            "Nothing in the last 30 days started below 15% and ran to full. Doing it once gives " +
-                                "the capacity estimate a wider spread of levels to work from.",
-                        )
-                    }
-                }
-            }
-            if (ui.topOffInProgress) {
-                item {
-                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        SectionLabel("Still charging", trailing = "100% shown")
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Your phone says 100% but current is still going in.",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        NotMeasured(
-                            "Some phones show 100% before the battery is actually full. Watt keeps measuring until " +
-                                "the current falls, so a full charge is not counted early.",
-                        )
-                    }
-                }
-            }
+            item { EfficiencyCard(health) }
+            item { CapacityScatterCard(health) }
+            item { DailyWearCard(health) }
+            item { MonthlyAdviceCard(health.advice) }
+            item { TopOffCard(health.topOff) }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel("What it means")
@@ -224,6 +152,238 @@ fun HealthScreen(
         }
     }
 }
+
+/** Percent of the pack gained per cycle of wear, with the wear of one charge beside it. */
+@Composable
+private fun EfficiencyCard(health: HealthReport) {
+    val score = health.efficiency
+    val perCharge = health.wearPerCharge
+    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+        SectionLabel(
+            text = "Efficiency",
+            trailing = score?.let { "${it.sessions} charges" },
+        )
+        Spacer(Modifier.height(6.dp))
+        if (score != null) {
+            Text(
+                text = String.format(Locale.US, "%.0f%%", score.percentPerCycle),
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            NotMeasured("level gained per cycle of wear, over ${score.sessions} measured charges")
+            if (perCharge != null) {
+                Spacer(Modifier.height(14.dp))
+                Caption(
+                    left = "${Format.cycles(perCharge.cycles)} cycles per charge",
+                    right = "median of ${perCharge.sessions}",
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            NotMeasured("Wear model: level moved, times voltage above 4.05 V, times pack temperature.")
+        } else {
+            Text(
+                text = "Not measured",
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            NotMeasured(
+                "Efficiency needs a charge that moved level with a measured voltage and a measured " +
+                    "temperature. No charge has both yet.",
+            )
+        }
+    }
+}
+
+/** One dot per charge session, rejected sessions grey rather than dropped. */
+@Composable
+private fun CapacityScatterCard(health: HealthReport) {
+    val plot = health.scatter
+    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+        SectionLabel(
+            text = "Capacity per charge",
+            trailing = when {
+                !plot.hasDots -> null
+                plot.rejected > 0 -> "${plot.measured} measured · ${plot.rejected} rejected"
+                else -> "${plot.measured} measured"
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        if (plot.hasDots) {
+            SessionScatter(plot)
+            Spacer(Modifier.height(10.dp))
+            ScatterLegend(
+                measuredLabel = "Measured",
+                rejectedLabel = if (plot.rejected > 0) "Too short or noisy" else "None rejected",
+            )
+            Spacer(Modifier.height(10.dp))
+            val median = Format.mah(plot.medianMah)
+            if (median != null) {
+                Caption(
+                    left = "Median $median",
+                    right = if (plot.unplottable > 0) "${plot.unplottable} with no counter" else "",
+                )
+            }
+        } else if (plot.total > 0) {
+            EmptyChartPlaceholder(
+                "Not measured yet. ${plot.unplottable} charges had no charge counter reading, so none can be placed.",
+            )
+        } else {
+            EmptyChartPlaceholder("Not measured yet. One measured charge draws a dot.")
+        }
+    }
+}
+
+/** Wear summed per day, from the same voltage and temperature model as the efficiency score. */
+@Composable
+private fun DailyWearCard(health: HealthReport) {
+    val days = health.dailyWear
+    val filled = days.any { it.cycles != null }
+    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+        SectionLabel(
+            text = "Wear by day",
+            trailing = if (days.isEmpty()) null else "${days.size} days",
+        )
+        Spacer(Modifier.height(10.dp))
+        if (filled) {
+            DailyWearBars(days)
+            Spacer(Modifier.height(8.dp))
+            Caption(
+                left = Format.dayMonth(startOfDay(days.first().day)),
+                right = Format.dayMonth(startOfDay(days.last().day)),
+            )
+            Spacer(Modifier.height(8.dp))
+            NotMeasured("Cycles of wear each day. A quiet day keeps its tick instead of a bar.")
+        } else {
+            EmptyChartPlaceholder(
+                "Not measured yet. A charge with measured voltage and temperature fills a day.",
+            )
+        }
+    }
+}
+
+/** The once-a-month full charge, stated from this phone's own sessions. */
+@Composable
+private fun MonthlyAdviceCard(advice: FullChargeAdvice) {
+    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+        SectionLabel("Full charge once a month")
+        Spacer(Modifier.height(8.dp))
+        when (advice.state) {
+            AdviceState.DONE -> {
+                Text(
+                    text = "Done this month.",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                val day = advice.lastFullTs?.let { Format.dayMonth(it) }
+                NotMeasured(
+                    if (day != null && advice.daysSince != null) {
+                        "Last full charge from below 15% was ${ago(advice.daysSince)}, on $day."
+                    } else {
+                        "A full charge from below 15% has been recorded this month."
+                    },
+                )
+            }
+
+            AdviceState.NEEDED -> {
+                Text(
+                    text = "Charge full from below 15%.",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                NotMeasured(
+                    if (advice.lastFullTs != null && advice.daysSince != null) {
+                        "None in the last ${advice.windowDays} days. The last was ${ago(advice.daysSince)}, " +
+                            "on ${Format.dayMonth(advice.lastFullTs)}."
+                    } else {
+                        "None in the last ${advice.windowDays} days of charging on this phone."
+                    },
+                )
+            }
+
+            AdviceState.NOT_MEASURED -> {
+                Text(
+                    text = "Not measured yet",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                NotMeasured(
+                    if (advice.daysOfHistory != null) {
+                        "This needs ${advice.windowDays} days of charging history. Watt has " +
+                            "${dayCount(advice.daysOfHistory)} of it."
+                    } else {
+                        "This needs ${advice.windowDays} days of charging history. No charge is recorded yet."
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Whether this phone said 100% while the pack was still taking charge. */
+@Composable
+private fun TopOffCard(report: TopOffReport) {
+    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+        SectionLabel("100% is not always full")
+        Spacer(Modifier.height(8.dp))
+        when (report.state) {
+            TopOffState.DETECTED -> {
+                Text(
+                    text = "Your phone reported 100% before the pack was full.",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                val extra = report.longestExtraMin
+                NotMeasured(
+                    if (extra != null && extra > 0) {
+                        "On ${report.keptCharging} of ${report.fullCharges} full charges the pack kept taking " +
+                            "charge for up to ${Format.duration(extra.toDouble())} after the phone said 100%."
+                    } else {
+                        "On ${report.keptCharging} of ${report.fullCharges} full charges the pack kept taking " +
+                            "charge after the phone said 100%."
+                    },
+                )
+            }
+
+            TopOffState.NOT_SEEN -> {
+                Text(
+                    text = "100% looked full on this phone.",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                NotMeasured(
+                    "${report.fullCharges} full charges stopped taking charge at 100%. Some phones report " +
+                        "100% early; this one has not shown that.",
+                )
+            }
+
+            TopOffState.NOT_MEASURED -> {
+                Text(
+                    text = "Not measured yet",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                NotMeasured(
+                    "This needs a charge that reaches 100% with a current or charge counter reading.",
+                )
+            }
+        }
+    }
+}
+
+private fun startOfDay(day: LocalDate): Long =
+    day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private fun ago(count: Long): String = if (count == 1L) "1 day ago" else "$count days ago"
+
+private fun dayCount(count: Long): String = if (count == 1L) "1 day" else "$count days"
 
 private fun trimCycles(value: String): String =
     if (value.endsWith(".00")) value.dropLast(3) else value

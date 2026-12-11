@@ -135,10 +135,11 @@ class DefectsTest {
         val short = capacitySession(now - 2 * day, 60, 65, 200)
         val points = Estimates.capacityPoints(listOf(good, short))
         assertEquals(2, points.size)
-        assertFalse(points[0].rejected)
-        assertEquals(4_000.0, points[0].mah!!, 1.0)
-        assertTrue(points[1].rejected)
-        assertNull(points[1].mah)
+        // Oldest first, so the short session from two days ago comes first.
+        assertTrue(points[0].rejected)
+        assertNull(points[0].mah)
+        assertFalse(points[1].rejected)
+        assertEquals(4_000.0, points[1].mah!!, 1.0)
     }
 
     @Test
