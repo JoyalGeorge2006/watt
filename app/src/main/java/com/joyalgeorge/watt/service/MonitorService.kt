@@ -44,6 +44,10 @@ class MonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (receiver == null) register()
+        if (intent?.action == ACTION_REFRESH) {
+            // Re-post so a change to how the notice is shown takes effect immediately.
+            runCatching { startForeground(NOTIFICATION_ID, buildNotification()) }
+        }
         return START_STICKY
     }
 
@@ -113,11 +117,16 @@ class MonitorService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = NotificationCompat.Builder(this, WattApp.CHANNEL_ALARM)
+        // The Do Not Disturb channel only works once Android has granted Watt policy access; before
+        // that the alarm would be silenced there, so the plain alarm channel is the honest choice.
+        val channel = Channels.alarmChannel(PowerPolicy.hasDndAccess(this))
+        val notification = NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Battery at $level%")
             .setContentText("Time to unplug, if you are charging to ${app.prefs.alarmThreshold}%.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
@@ -134,13 +143,15 @@ class MonitorService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, WattApp.CHANNEL_MONITOR)
+        return NotificationCompat.Builder(this, Channels.monitorChannel(app.prefs.hideMonitorNotification))
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(getString(R.string.notif_monitor_title))
             .setContentText(getString(R.string.notif_monitor_text))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .setSilent(true)
+            .setShowWhen(false)
+            .setLocalOnly(true)
             .setContentIntent(open)
             .build()
     }
@@ -148,6 +159,16 @@ class MonitorService : Service() {
     companion object {
         private const val NOTIFICATION_ID = 42
         private const val ALARM_NOTIFICATION_ID = 43
+        private const val ACTION_REFRESH = "com.joyalgeorge.watt.action.REFRESH_NOTICE"
+
+        /** Re-post the recording notice after the user changes how it is shown. */
+        fun refresh(context: Context) {
+            runCatching {
+                context.startService(
+                    Intent(context, MonitorService::class.java).setAction(ACTION_REFRESH)
+                )
+            }
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, MonitorService::class.java)

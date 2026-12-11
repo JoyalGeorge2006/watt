@@ -1,5 +1,6 @@
 package com.joyalgeorge.watt.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -135,14 +136,17 @@ private val WattTypography = Typography(
     ),
 )
 
+/** The scheme a choice renders with. Pure, so the AMOLED slot can be tested without Compose. */
+fun schemeFor(theme: ThemeChoice, systemDark: Boolean): ColorScheme = when (theme) {
+    ThemeChoice.SYSTEM -> if (systemDark) WattDark else WattLight
+    ThemeChoice.DARK -> WattDark
+    ThemeChoice.LIGHT -> WattLight
+    ThemeChoice.AMOLED -> WattAmoled
+}
+
 @Composable
 fun WattTheme(theme: ThemeChoice, content: @Composable () -> Unit) {
-    val dark = when (theme) {
-        ThemeChoice.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
-        ThemeChoice.DARK -> true
-        ThemeChoice.LIGHT -> false
-    }
-    val colors = if (dark) WattDark else WattLight
+    val colors = schemeFor(theme, androidx.compose.foundation.isSystemInDarkTheme())
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

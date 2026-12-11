@@ -84,6 +84,11 @@ data class WattUi(
     val designOverrideMah: Double? = null,
     val lastCalibrationTs: Long? = null,
 
+    val hideMonitorNotification: Boolean = false,
+    val batteryExempt: Boolean = false,
+    val batteryExemptionAsked: Boolean = false,
+    val dndAccessGranted: Boolean = false,
+
     val sampleCount: Int = 0,
     val firstSampleTs: Long? = null,
 )

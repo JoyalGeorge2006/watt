@@ -3,6 +3,7 @@ package com.joyalgeorge.watt.data
 import android.content.Context
 import com.joyalgeorge.watt.domain.Estimates
 import com.joyalgeorge.watt.domain.Sample
+import com.joyalgeorge.watt.service.PowerPolicy
 import com.joyalgeorge.watt.ui.CurvePoint
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
@@ -115,6 +116,11 @@ class Repository(
             units = prefs.units,
             designOverrideMah = override,
             lastCalibrationTs = prefs.lastCalibrationTs,
+
+            hideMonitorNotification = prefs.hideMonitorNotification,
+            batteryExempt = PowerPolicy.isBatteryExempt(context),
+            batteryExemptionAsked = prefs.batteryExemptionAsked,
+            dndAccessGranted = PowerPolicy.hasDndAccess(context),
 
             sampleCount = samples.size,
             firstSampleTs = samples.firstOrNull()?.ts,

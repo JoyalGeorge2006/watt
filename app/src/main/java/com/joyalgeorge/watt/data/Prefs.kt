@@ -3,7 +3,12 @@ package com.joyalgeorge.watt.data
 import android.content.Context
 import com.joyalgeorge.watt.domain.Units
 
-enum class ThemeChoice { SYSTEM, DARK, LIGHT }
+enum class ThemeChoice(val label: String) {
+    SYSTEM("System"),
+    DARK("Dark"),
+    LIGHT("Light"),
+    AMOLED("AMOLED"),
+}
 
 /** Small, explicit settings store. Everything here is a user choice, nothing is derived. */
 class Prefs(context: Context) {
@@ -69,6 +74,19 @@ class Prefs(context: Context) {
     var monitorPrompted: Boolean
         get() = prefs.getBoolean("monitorPrompted", false)
         set(value) = prefs.edit().putBoolean("monitorPrompted", value).apply()
+
+    /**
+     * Hide the persistent recording notice. It moves to a suppressed channel; the charge alarm has
+     * its own channels and keeps firing.
+     */
+    var hideMonitorNotification: Boolean
+        get() = prefs.getBoolean("hideMonitorNotification", false)
+        set(value) = prefs.edit().putBoolean("hideMonitorNotification", value).apply()
+
+    /** Set the one time Watt asks Android for a battery-optimisation exemption. It never asks twice. */
+    var batteryExemptionAsked: Boolean
+        get() = prefs.getBoolean("batteryExemptionAsked", false)
+        set(value) = prefs.edit().putBoolean("batteryExemptionAsked", value).apply()
 
     fun clearAll() = prefs.edit().clear().apply()
 }

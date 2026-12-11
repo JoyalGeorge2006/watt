@@ -22,6 +22,8 @@ import com.joyalgeorge.watt.WattApp
 import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.export.Exporter
+import com.joyalgeorge.watt.service.MonitorService
+import com.joyalgeorge.watt.service.PowerPolicy
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.screens.ChargeScreen
 import com.joyalgeorge.watt.ui.screens.HealthScreen
@@ -170,6 +172,23 @@ fun WattRoot(app: WattApp) {
                             app.prefs.lastCalibrationTs = null
                             refresh()
                         }
+                    },
+                    onHideNotificationChange = { hidden ->
+                        app.prefs.hideMonitorNotification = hidden
+                        ui = ui.copy(hideMonitorNotification = hidden)
+                        MonitorService.refresh(context)
+                    },
+                    onAskBatteryExemption = {
+                        app.prefs.batteryExemptionAsked = true
+                        ui = ui.copy(batteryExemptionAsked = true)
+                        runCatching { context.startActivity(PowerPolicy.exemptionIntent(context)) }
+                    },
+                    onBatteryPromptDismiss = {
+                        app.prefs.batteryExemptionAsked = true
+                        ui = ui.copy(batteryExemptionAsked = true)
+                    },
+                    onOpenDndAccess = {
+                        runCatching { context.startActivity(PowerPolicy.dndAccessIntent()) }
                     },
                 )
 

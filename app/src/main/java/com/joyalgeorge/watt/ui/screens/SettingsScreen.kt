@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.joyalgeorge.watt.data.ThemeChoice
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.domain.Units
+import com.joyalgeorge.watt.service.PowerPolicy
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.BackHeader
 import com.joyalgeorge.watt.ui.components.NotMeasured
@@ -56,12 +57,18 @@ fun SettingsScreen(
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
     onReset: () -> Unit,
+    onHideNotificationChange: (Boolean) -> Unit,
+    onAskBatteryExemption: () -> Unit,
+    onBatteryPromptDismiss: () -> Unit,
+    onOpenDndAccess: () -> Unit,
 ) {
     var showAlarm by remember { mutableStateOf(false) }
     var showQuiet by remember { mutableStateOf(false) }
     var showDesign by remember { mutableStateOf(false) }
     var showReset by remember { mutableStateOf(false) }
     var showCalibration by remember { mutableStateOf(false) }
+    var showBattery by remember { mutableStateOf(false) }
+    var showNotification by remember { mutableStateOf(false) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(
@@ -113,6 +120,34 @@ fun SettingsScreen(
             }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel("Reliability")
+                    SettingsRow(
+                        title = "Battery optimisation",
+                        value = PowerPolicy.batteryRowValue(ui.batteryExempt),
+                        onClick = { showBattery = true },
+                    )
+                    if (PowerPolicy.shouldOfferExemption(ui.batteryExempt, ui.batteryExemptionAsked)) {
+                        NotMeasured(
+                            "Not exempt yet. Android can pause recording while the screen is off, and the " +
+                                "drain rates, time left and charge estimates are built from those samples."
+                        )
+                    }
+                    RowDivider()
+                    SettingsRow(
+                        title = "Do Not Disturb access",
+                        value = PowerPolicy.dndRowValue(ui.dndAccessGranted),
+                        onClick = onOpenDndAccess,
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        title = "Measurement notification",
+                        value = PowerPolicy.notificationRowValue(ui.hideMonitorNotification),
+                        onClick = { showNotification = true },
+                    )
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel("Appearance")
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -122,21 +157,9 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     SegmentedGroup(
-                        options = listOf("System", "Dark", "Light"),
-                        selectedIndex = when (ui.theme) {
-                            ThemeChoice.SYSTEM -> 0
-                            ThemeChoice.DARK -> 1
-                            ThemeChoice.LIGHT -> 2
-                        },
-                        onSelect = { index ->
-                            onThemeChange(
-                                when (index) {
-                                    0 -> ThemeChoice.SYSTEM
-                                    1 -> ThemeChoice.DARK
-                                    else -> ThemeChoice.LIGHT
-                                }
-                            )
-                        },
+                        options = ThemeChoice.entries.map { it.label },
+                        selectedIndex = ThemeChoice.entries.indexOf(ui.theme),
+                        onSelect = { index -> onThemeChange(ThemeChoice.entries[index]) },
                     )
                     Spacer(Modifier.height(6.dp))
                     RowDivider()
@@ -217,6 +240,79 @@ fun SettingsScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showQuiet = false }) { Text("Done") } },
+        )
+    }
+
+    if (showBattery) {
+        AlertDialog(
+            onDismissRequest = { showBattery = false },
+            title = { Text("Battery optimisation") },
+            text = {
+                Column {
+                    Text(
+                        "Watt records level, current and temperature from a background service. Android " +
+                            "may pause that service while the screen is off, and those paused hours leave a " +
+                            "gap in the drain rates, time left and charge estimates. Exempting Watt keeps the " +
+                            "samples coming. Watt asks here, once, and does not ask again."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    NotMeasured(
+                        when {
+                            ui.batteryExempt -> "Watt is exempt from battery optimisation."
+                            ui.batteryExemptionAsked ->
+                                "You have asked Android already. If recording still stops, the setting is " +
+                                    "in Android's battery settings for Watt."
+                            else -> "Watt is not exempt yet."
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                if (ui.batteryExempt) {
+                    TextButton(onClick = { showBattery = false }) { Text("Close") }
+                } else {
+                    TextButton(onClick = {
+                        showBattery = false
+                        onAskBatteryExemption()
+                    }) { Text("Ask Android") }
+                }
+            },
+            dismissButton = {
+                if (!ui.batteryExempt) {
+                    TextButton(onClick = {
+                        showBattery = false
+                        onBatteryPromptDismiss()
+                    }) { Text("Not now") }
+                }
+            },
+        )
+    }
+
+    if (showNotification) {
+        AlertDialog(
+            onDismissRequest = { showNotification = false },
+            title = { Text("Measurement notification") },
+            text = {
+                Column {
+                    Text(
+                        "Android shows a notification while Watt records, so you can see it is running. " +
+                            "Hiding it moves that notice off the status bar and out of the shade. The charge " +
+                            "alarm is on its own channels, so it still arrives. Android may still list Watt as " +
+                            "a running app in its own settings."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    NotMeasured(
+                        "${PowerPolicy.notificationRowValue(ui.hideMonitorNotification)} right now."
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onHideNotificationChange(!ui.hideMonitorNotification)
+                    showNotification = false
+                }) { Text(if (ui.hideMonitorNotification) "Show it" else "Hide it") }
+            },
+            dismissButton = { TextButton(onClick = { showNotification = false }) { Text("Cancel") } },
         )
     }
 
