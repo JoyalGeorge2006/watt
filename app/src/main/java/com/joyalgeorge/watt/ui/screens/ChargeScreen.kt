@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.joyalgeorge.watt.data.History
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
@@ -36,6 +37,7 @@ import com.joyalgeorge.watt.ui.components.ChargeAlarmCard
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.SettingsRow
 import com.joyalgeorge.watt.ui.components.SplitAction
 import com.joyalgeorge.watt.ui.components.StatBlock
 import com.joyalgeorge.watt.ui.components.WattCard
@@ -53,6 +55,7 @@ fun ChargeScreen(
     onOpenSession: (SessionRow) -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
+    onOpenHistory: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -120,7 +123,11 @@ fun ChargeScreen(
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(
                         text = "Recent sessions",
-                        trailing = if (ui.sessionsTotal > 0) "${ui.sessionsTotal} total" else null,
+                        trailing = if (ui.sessionsTotal > 0) {
+                            History.label(ui.sessions.size, ui.sessionsTotal)
+                        } else {
+                            null
+                        },
                     )
                     Spacer(Modifier.height(4.dp))
                     if (ui.sessions.isEmpty()) {
@@ -130,6 +137,18 @@ fun ChargeScreen(
                         ui.sessions.forEachIndexed { index, session ->
                             SessionListRow(session = session, onClick = { onOpenSession(session) })
                             if (index < ui.sessions.lastIndex) RowDivider()
+                        }
+                        if (ui.sessionsOlder > 0) {
+                            RowDivider()
+                            SettingsRow(
+                                title = "Older sessions",
+                                value = "${ui.sessionsOlder} kept",
+                                onClick = onOpenHistory,
+                            )
+                            NotMeasured(
+                                "Every session is kept. This page shows the newest ${History.CARDS} " +
+                                    "and the older ones open from the row above.",
+                            )
                         }
                     }
                 }

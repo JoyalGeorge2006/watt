@@ -70,6 +70,8 @@ data class WattUi(
 
     val sessions: List<SessionRow> = emptyList(),
     val sessionsTotal: Int = 0,
+    /** Sessions stored that [sessions] does not include: kept, counted, and reachable in history. */
+    val sessionsOlder: Int = 0,
     val fullCharges: Int? = null,
     val energyAddedAh: Double? = null,
     val avgPeakW: Double? = null,

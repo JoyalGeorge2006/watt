@@ -18,6 +18,11 @@ import com.joyalgeorge.watt.R
 import com.joyalgeorge.watt.WattApp
 import com.joyalgeorge.watt.domain.QuietHours
 import com.joyalgeorge.watt.domain.Sample
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /**
@@ -27,6 +32,7 @@ import java.util.Calendar
 class MonitorService : Service() {
 
     private lateinit var app: WattApp
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var receiver: BroadcastReceiver? = null
     private var lastPersistTs = 0L
     private var lastPlugged = -1
@@ -50,6 +56,7 @@ class MonitorService : Service() {
     override fun onDestroy() {
         receiver?.let { runCatching { unregisterReceiver(it) } }
         receiver = null
+        scope.cancel()
         super.onDestroy()
     }
 
@@ -79,12 +86,18 @@ class MonitorService : Service() {
         if (shouldPersist) {
             lastPersistTs = now
             lastPlugged = sample.plugged
-            runCatching { app.db.insert(sample) }
+            // Storage is on Room now, which will not run on the main thread the receiver is on.
+            scope.launch { runCatching { app.db.insert(sample) } }
         }
         if (now - lastPruneTs > 6 * 3_600_000L) {
             lastPruneTs = now
             val cutoff = now - 120L * 24 * 3_600_000L
-            runCatching { app.db.prune(cutoff) }
+            scope.launch {
+                // Write down the sessions and days first: what is about to be pruned is summarised
+                // in the stored history before the samples behind it go.
+                runCatching { app.store.rebuild(now) }
+                runCatching { app.db.prune(cutoff) }
+            }
         }
         checkAlarm(sample)
     }

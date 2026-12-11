@@ -3,6 +3,7 @@ package com.joyalgeorge.watt.data
 import android.content.Context
 import com.joyalgeorge.watt.domain.Estimates
 import com.joyalgeorge.watt.domain.Sample
+import com.joyalgeorge.watt.domain.rollup.SessionSegment
 import com.joyalgeorge.watt.ui.CurvePoint
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
@@ -12,13 +13,19 @@ import kotlin.math.roundToLong
 
 /**
  * Turns stored measurements into the state the six pages render. Pure derivation on top of
- * [WattDb] plus the live snapshot from [BatteryReader]; no figure is invented here.
+ * [WattDb] and the stored session segments plus the live snapshot from [BatteryReader]; no figure is
+ * invented here.
+ *
+ * Charge sessions come from two places: the samples still stored, and the session rows kept in the
+ * database, which outlive the samples. A session that is still in the sample window is taken from
+ * the samples, because those are the fresher measurement.
  */
 class Repository(
     private val context: Context,
     val db: WattDb,
     val prefs: Prefs,
     val reader: BatteryReader,
+    val store: RollupStore = RollupStore(db.database),
 ) {
 
     private val usage = UsageStatsReader(context)
@@ -62,6 +69,9 @@ class Repository(
             null
         }
 
+        val history = historyRows(sessions, capacity?.mah ?: design)
+        val shown = history.take(History.CARDS)
+
         WattUi(
             level = current?.level,
             charging = (current?.plugged ?: 0) != 0,
@@ -100,8 +110,9 @@ class Repository(
             apps = usage.topApps(now, DRAIN_WINDOW_MS),
             usageAccessGranted = usage.hasAccess(),
 
-            sessions = toRows(sessions, capacity?.mah ?: design).take(24),
-            sessionsTotal = sessions.size,
+            sessions = shown,
+            sessionsTotal = history.size,
+            sessionsOlder = History.older(history.size),
             fullCharges = fullCharges,
             energyAddedAh = energyAdded,
             avgPeakW = if (peaks.isNotEmpty()) peaks.average() else null,
@@ -120,6 +131,36 @@ class Repository(
             firstSampleTs = samples.firstOrNull()?.ts,
         )
     }
+
+    /**
+     * Every session Watt knows about, newest first: the ones the samples still hold, then the ones
+     * kept in the database after their samples were pruned.
+     */
+    private fun historyRows(
+        liveSessions: List<com.joyalgeorge.watt.domain.ChargeSession>,
+        capacityMah: Double?,
+    ): List<SessionRow> {
+        val liveRows = toRows(liveSessions, capacityMah)
+        val liveIds = liveRows.mapTo(HashSet()) { it.id }
+        val storedRows = store.segments()
+            .filter { it.sessionId !in liveIds }
+            .map { it.toRow() }
+        return (liveRows + storedRows).sortedByDescending { it.startTs }
+    }
+
+    private fun SessionSegment.toRow(): SessionRow = SessionRow(
+        id = sessionId,
+        startTs = startTs,
+        endTs = endTs,
+        startLevel = startLevel,
+        endLevel = endLevel,
+        addedMah = addedUah?.let { it / 1000.0 },
+        durationMin = durationMin,
+        cycles = cycles,
+        peakW = peakW,
+        curve = curve,
+        taperStartPct = taperStartPct,
+    )
 
     private fun toRows(
         sessions: List<com.joyalgeorge.watt.domain.ChargeSession>,
@@ -144,8 +185,25 @@ class Repository(
     suspend fun sessionRows(now: Long = System.currentTimeMillis()): List<SessionRow> =
         withContext(Dispatchers.IO) {
             val samples = db.allSamples()
-            val capacity = Estimates.capacityEstimate(Estimates.sessions(samples))
-            toRows(Estimates.sessions(samples), capacity?.mah ?: prefs.designCapacityOverride)
+            val sessions = Estimates.sessions(samples)
+            val capacity = Estimates.capacityEstimate(sessions)
+            historyRows(sessions, capacity?.mah ?: prefs.designCapacityOverride)
+        }
+
+    /**
+     * The sessions the Charge page does not show, plus the stored days, for the history screen.
+     */
+    suspend fun history(now: Long = System.currentTimeMillis()): HistoryPage =
+        withContext(Dispatchers.IO) {
+            val samples = db.allSamples()
+            val sessions = Estimates.sessions(samples)
+            val capacity = Estimates.capacityEstimate(sessions)
+            val rows = historyRows(sessions, capacity?.mah ?: prefs.designCapacityOverride)
+            HistoryPage(
+                rows = rows.drop(History.CARDS),
+                total = rows.size,
+                rollups = store.rollups(),
+            )
         }
 
     suspend fun csvText(now: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
