@@ -47,4 +47,4 @@ fun resolvedOverlayPalette(
     theme: ThemeChoice,
     systemDark: Boolean,
 ): OverlayPalette =
-    if (current != null) overlayPalette(current) else overlayPalette(schemeForChoice(theme, systemDark))
+    if (current != null) overlayPalette(current) else overlayPalette(schemeFor(theme, systemDark))

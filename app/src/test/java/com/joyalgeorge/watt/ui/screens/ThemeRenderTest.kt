@@ -41,6 +41,7 @@ class ThemeRenderTest {
                 SettingsScreen(
                     ui = WattUi(theme = theme),
                     onBack = {},
+                    onAppearanceChange = {},
                     onThemeChange = {},
                     onUnitsChange = {},
                     onThresholdChange = {},

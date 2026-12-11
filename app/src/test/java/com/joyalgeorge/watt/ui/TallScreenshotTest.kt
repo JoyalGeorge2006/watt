@@ -83,6 +83,10 @@ class TallScreenshotTest {
         SettingsScreen(
             ui = fixture,
             onBack = {},
+            onHideNotificationChange = {},
+            onAskBatteryExemption = {},
+            onBatteryPromptDismiss = {},
+            onOpenDndAccess = {},
             onThemeChange = {},
             onAppearanceChange = {},
             onUnitsChange = {},

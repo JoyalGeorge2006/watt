@@ -112,6 +112,10 @@ class ScreenshotTest {
         SettingsScreen(
             ui = filled,
             onBack = {},
+            onHideNotificationChange = {},
+            onAskBatteryExemption = {},
+            onBatteryPromptDismiss = {},
+            onOpenDndAccess = {},
             onThemeChange = {},
             onAppearanceChange = {},
             onUnitsChange = {},
@@ -164,6 +168,10 @@ class ScreenshotTest {
         SettingsScreen(
             ui = filled,
             onBack = {},
+            onHideNotificationChange = {},
+            onAskBatteryExemption = {},
+            onBatteryPromptDismiss = {},
+            onOpenDndAccess = {},
             onThemeChange = {},
             onAppearanceChange = {},
             onUnitsChange = {},

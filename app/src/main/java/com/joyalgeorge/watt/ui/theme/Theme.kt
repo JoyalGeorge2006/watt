@@ -175,7 +175,7 @@ fun semanticColorsFor(dark: Boolean): WattSemanticColors = if (dark) DarkSemanti
 data class WattPalette(val scheme: ColorScheme, val dynamic: Boolean)
 
 /** The fixed scheme a choice renders with, pure so the AMOLED slot can be tested without Compose. */
-fun schemeForChoice(theme: ThemeChoice, systemDark: Boolean): ColorScheme = when (theme) {
+fun schemeFor(theme: ThemeChoice, systemDark: Boolean): ColorScheme = when (theme) {
     ThemeChoice.SYSTEM -> if (systemDark) WattDark else WattLight
     ThemeChoice.DARK -> WattDark
     ThemeChoice.LIGHT -> WattLight
