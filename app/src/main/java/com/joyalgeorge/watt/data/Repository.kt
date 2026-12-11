@@ -3,6 +3,7 @@ package com.joyalgeorge.watt.data
 import android.content.Context
 import com.joyalgeorge.watt.domain.Estimates
 import com.joyalgeorge.watt.domain.Sample
+import com.joyalgeorge.watt.domain.rollup.SessionSegment
 import com.joyalgeorge.watt.domain.WearModel
 import com.joyalgeorge.watt.ui.CurvePoint
 import com.joyalgeorge.watt.ui.SessionRow
@@ -20,6 +21,7 @@ class Repository(
     val db: WattDb,
     val prefs: Prefs,
     val reader: BatteryReader,
+    private val store: RollupStore,
 ) {
 
     private val usage = UsageStatsReader(context)
@@ -84,6 +86,8 @@ class Repository(
         } else {
             null
         }
+
+        val history = historyRows(sessions, capacity?.mah ?: design)
 
         WattUi(
             level = current?.level,
@@ -169,8 +173,9 @@ class Repository(
             apps = usage.topApps(now, DRAIN_WINDOW_MS),
             usageAccessGranted = usage.hasAccess(),
 
-            sessions = toRows(sessions, capacity?.mah ?: design).take(24),
-            sessionsTotal = sessions.size,
+            sessions = history.take(History.CARDS),
+            sessionsTotal = history.size,
+            sessionsOlder = History.older(history.size),
             fullCharges = fullCharges,
             energyAddedAh = energyAdded,
             energyAddedPct = energyAddedPct,
@@ -193,6 +198,48 @@ class Repository(
             health = health,
         )
     }
+
+    /**
+     * Every session the app can show: the ones the stored samples still describe, plus the segments
+     * kept after their samples were pruned. Newest first, so the page can take the newest 150.
+     */
+    private fun historyRows(
+        liveSessions: List<com.joyalgeorge.watt.domain.ChargeSession>,
+        capacityMah: Double?,
+    ): List<SessionRow> {
+        val liveRows = toRows(liveSessions, capacityMah)
+        val liveIds = liveRows.mapTo(HashSet()) { it.id }
+        val storedRows = runCatching { store.segments() }.getOrDefault(emptyList())
+            .filter { it.sessionId !in liveIds }
+            .map { it.toRow() }
+        return (liveRows + storedRows).sortedByDescending { it.startTs }
+    }
+
+    /** What the history screen shows: the sessions past the page budget, plus the stored days. */
+    suspend fun history(): HistoryPage = withContext(Dispatchers.IO) {
+        val samples = db.samplesSince(0)
+        val capacity = Estimates.capacityEstimate(Estimates.sessions(samples))?.mah
+        val all = historyRows(Estimates.sessions(samples), capacity)
+        HistoryPage(
+            rows = all.drop(History.CARDS),
+            total = all.size,
+            rollups = runCatching { store.rollups() }.getOrDefault(emptyList()),
+        )
+    }
+
+    private fun SessionSegment.toRow() = SessionRow(
+        id = sessionId,
+        startTs = startTs,
+        endTs = endTs,
+        startLevel = startLevel,
+        endLevel = endLevel,
+        addedMah = addedUah?.let { it / 1000.0 },
+        durationMin = durationMin,
+        cycles = cycles,
+        peakW = peakW,
+        curve = curve,
+        taperStartPct = taperStartPct,
+    )
 
     private fun toRows(
         sessions: List<com.joyalgeorge.watt.domain.ChargeSession>,

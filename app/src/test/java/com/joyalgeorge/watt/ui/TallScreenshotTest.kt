@@ -67,6 +67,7 @@ class TallScreenshotTest {
             onSettings = {},
             onThresholdChange = {},
             onOpenSession = {},
+                onOpenHistory = {},
             onExportCsv = {},
             onExportJson = {},
         )

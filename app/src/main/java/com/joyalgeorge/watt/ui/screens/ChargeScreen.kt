@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.joyalgeorge.watt.data.History
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.domain.Units
 import com.joyalgeorge.watt.ui.SessionRow
@@ -41,6 +42,7 @@ import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.SplitAction
 import com.joyalgeorge.watt.ui.components.StatBlock
 import com.joyalgeorge.watt.ui.components.Caption
+import com.joyalgeorge.watt.ui.components.SettingsRow
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -54,6 +56,7 @@ fun ChargeScreen(
     onSettings: () -> Unit,
     onThresholdChange: (Int) -> Unit,
     onOpenSession: (SessionRow) -> Unit,
+    onOpenHistory: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
 ) {
@@ -142,6 +145,18 @@ fun ChargeScreen(
                         ui.sessions.forEachIndexed { index, session ->
                             SessionListRow(session = session, units = ui.units, onClick = { onOpenSession(session) })
                             if (index < ui.sessions.lastIndex) RowDivider()
+                        }
+                        if (ui.sessionsOlder > 0) {
+                            RowDivider()
+                            SettingsRow(
+                                title = "Older sessions",
+                                value = "${ui.sessionsOlder} kept",
+                                onClick = onOpenHistory,
+                            )
+                            NotMeasured(
+                                "Every session is kept. This page shows the newest ${History.CARDS} " +
+                                    "and the older ones open from the row above.",
+                            )
                         }
                     }
                 }

@@ -112,7 +112,11 @@ class MonitorService : Service() {
         if (sample.ts - lastPruneTs > 6 * 3_600_000L) {
             lastPruneTs = sample.ts
             val cutoff = sample.ts - 120L * 24 * 3_600_000L
-            thread { runCatching { app.db.prune(cutoff) } }
+            thread {
+                // Write the sessions and days down before the samples behind them are pruned.
+                runCatching { app.store.rebuild(sample.ts) }
+                runCatching { app.db.prune(cutoff) }
+            }
         }
         checkAlarm(sample)
     }

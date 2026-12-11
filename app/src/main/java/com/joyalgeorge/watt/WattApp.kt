@@ -7,6 +7,8 @@ import android.content.Context
 import com.joyalgeorge.watt.data.BatteryReader
 import com.joyalgeorge.watt.data.Prefs
 import com.joyalgeorge.watt.data.Repository
+import com.joyalgeorge.watt.data.RollupStore
+import com.joyalgeorge.watt.service.RollupWork
 import com.joyalgeorge.watt.data.WattDb
 
 class WattApp : Application() {
@@ -17,6 +19,8 @@ class WattApp : Application() {
         private set
     lateinit var reader: BatteryReader
         private set
+    lateinit var store: RollupStore
+        private set
     lateinit var repository: Repository
         private set
 
@@ -26,8 +30,11 @@ class WattApp : Application() {
         prefs = Prefs(this)
         db = WattDb(this)
         reader = BatteryReader(this, prefs)
-        repository = Repository(this, db, prefs, reader)
+        store = RollupStore(db)
+        repository = Repository(this, db, prefs, reader, store)
         createChannels()
+        // Best effort: if the platform refuses the job the app still records and shows samples.
+        runCatching { RollupWork.schedule(this) }
     }
 
     private fun createChannels() {

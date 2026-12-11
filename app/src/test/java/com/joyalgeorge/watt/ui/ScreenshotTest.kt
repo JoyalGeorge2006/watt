@@ -98,7 +98,8 @@ class ScreenshotTest {
 
     @Test
     fun chargeBottom() = shootBottom("4-charge", 4) {
-        ChargeScreen(ui = filled, onSelect = {}, onSettings = {}, onThresholdChange = {}, onOpenSession = {}, onExportCsv = {}, onExportJson = {})
+        ChargeScreen(ui = filled, onSelect = {}, onSettings = {}, onThresholdChange = {}, onOpenSession = {},
+                onOpenHistory = {}, onExportCsv = {}, onExportJson = {})
     }
 
     @Test
@@ -147,6 +148,7 @@ class ScreenshotTest {
             onSettings = {},
             onThresholdChange = {},
             onOpenSession = {},
+                onOpenHistory = {},
             onExportCsv = {},
             onExportJson = {},
         )
@@ -186,6 +188,7 @@ class ScreenshotTest {
                 onSettings = {},
                 onThresholdChange = {},
                 onOpenSession = {},
+                onOpenHistory = {},
                 onExportCsv = {},
                 onExportJson = {},
             )
@@ -247,6 +250,7 @@ class ScreenshotTest {
             onSettings = {},
             onThresholdChange = {},
             onOpenSession = {},
+                onOpenHistory = {},
             onExportCsv = {},
             onExportJson = {},
         )
@@ -260,6 +264,7 @@ class ScreenshotTest {
             onSettings = {},
             onThresholdChange = {},
             onOpenSession = {},
+                onOpenHistory = {},
             onExportCsv = {},
             onExportJson = {},
         )

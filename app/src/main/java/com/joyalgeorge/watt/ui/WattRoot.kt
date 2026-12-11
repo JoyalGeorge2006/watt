@@ -26,6 +26,7 @@ import com.joyalgeorge.watt.export.Exporter
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.screens.ChargeScreen
 import com.joyalgeorge.watt.ui.screens.HealthScreen
+import com.joyalgeorge.watt.ui.screens.HistoryScreen
 import com.joyalgeorge.watt.ui.screens.NowScreen
 import com.joyalgeorge.watt.ui.screens.SessionScreen
 import com.joyalgeorge.watt.ui.screens.SettingsScreen
@@ -43,6 +44,11 @@ fun WattRoot(app: WattApp) {
     var destination by remember { mutableStateOf(WattDestination.NOW) }
     var openSession by remember { mutableStateOf<SessionRow?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var historyOpen by remember { mutableStateOf(false) }
+    var historyRows by remember { mutableStateOf<List<SessionRow>>(emptyList()) }
+    var historyRollups by remember { mutableStateOf<List<com.joyalgeorge.watt.domain.rollup.DailyRollup>>(emptyList()) }
+    var historyTotal by remember { mutableStateOf(0) }
+    var historyLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -121,6 +127,18 @@ fun WattRoot(app: WattApp) {
         scope.launch { ui = app.repository.ui() }
     }
 
+    fun openHistory() {
+        historyOpen = true
+        historyLoading = true
+        scope.launch {
+            val page = app.repository.history()
+            historyRows = page.rows
+            historyRollups = page.rollups
+            historyTotal = page.total
+            historyLoading = false
+        }
+    }
+
     WattTheme(theme = ui.theme, appearance = ui.appearance) {
         Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
             val session = openSession
@@ -131,6 +149,16 @@ fun WattRoot(app: WattApp) {
                     onBack = { openSession = null },
                     onExportCsv = { startCsvExport(session) },
                     onExportJson = { startJsonExport(session) },
+                )
+
+                historyOpen -> HistoryScreen(
+                    rows = historyRows,
+                    rollups = historyRollups,
+                    total = historyTotal,
+                    loading = historyLoading,
+                    units = ui.units,
+                    onBack = { historyOpen = false },
+                    onOpenSession = { openSession = it },
                 )
 
                 settingsOpen -> SettingsScreen(
@@ -215,6 +243,7 @@ fun WattRoot(app: WattApp) {
                             ui = ui.copy(alarmThreshold = value)
                         },
                         onOpenSession = { openSession = it },
+                        onOpenHistory = { openHistory() },
                         onExportCsv = { startCsvExport(null) },
                         onExportJson = { startJsonExport(null) },
                     )
