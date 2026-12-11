@@ -1,6 +1,10 @@
 package com.joyalgeorge.watt.data
 
 import android.content.Context
+import com.joyalgeorge.watt.domain.AppAttribution
+import com.joyalgeorge.watt.domain.ChargeCurve
+import com.joyalgeorge.watt.domain.ChargerKey
+import com.joyalgeorge.watt.domain.CurveSource
 import com.joyalgeorge.watt.domain.Estimates
 import com.joyalgeorge.watt.domain.Sample
 import com.joyalgeorge.watt.ui.CurvePoint
@@ -23,9 +27,19 @@ class Repository(
 
     private val usage = UsageStatsReader(context)
 
+    private val usageEvents = UsageEventsReader(context)
+
+    /** Usage records for a whole day are expensive to query, so they are reused for a few minutes. */
+    private var spanCache: Pair<Long, List<com.joyalgeorge.watt.domain.ForegroundSpan>>? = null
+    private val labelCache = mutableMapOf<String, String>()
+
     companion object {
         const val RETENTION_DAYS = 120L
         const val DRAIN_WINDOW_MS = 24 * 3_600_000L
+        private const val SPAN_CACHE_MS = 5 * 60_000L
+
+        /** A window shorter than this is not "since unplugging", it is the same charge. */
+        private const val MIN_UNPLUG_WINDOW_MS = 10 * 60_000L
     }
 
     suspend fun ui(now: Long = System.currentTimeMillis()): WattUi = withContext(Dispatchers.IO) {
@@ -47,7 +61,26 @@ class Repository(
         val recentWindow = samples.filter { it.ts >= now - DRAIN_WINDOW_MS }
         val deepSleep = Estimates.deepSleep(recentWindow)
 
-        val chargeEstimate = current?.let { Estimates.chargeRemaining(sessions, it.level) }
+        // Time to full comes from the curve learned on this charger, not one rate for every charger.
+        val chargeEstimate = current?.let {
+            ChargeCurve.minutesToFull(sessions, it.level, ChargerKey.of(it))
+        }
+        val pack = reader.pack()
+        val platform = reader.platformState()
+        // "Since unplugging" is the window the Use page asks about: it starts where the phone came off
+        // the charger, and falls back to the last 24 h when the phone has not been on a charger.
+        val lastPluggedTs = samples.lastOrNull { it.plugged != 0 }?.ts
+        val sinceUnplug = lastPluggedTs != null && now - lastPluggedTs >= MIN_UNPLUG_WINDOW_MS
+        val attributionWindow = if (sinceUnplug && lastPluggedTs != null) now - lastPluggedTs else DRAIN_WINDOW_MS
+        val spans = foregroundSpans(now)
+        val attribution = AppAttribution.attribute(
+            samples = samples,
+            spans = spans,
+            now = now,
+            windowMs = attributionWindow,
+            labels = labelsFor(spans.map { it.packageName }.distinct()),
+            capacityMah = capacity?.mah ?: design,
+        ).copy(sinceUnplug = sinceUnplug)
         val chargesPerMonth = Estimates.chargesPerMonth(sessions, now)
         val yearsTo80 = Estimates.yearsTo80(capacity?.mah, design, cycles, chargesPerMonth ?: 0.0)
 
@@ -91,7 +124,8 @@ class Repository(
 
             minutesToFull = chargeEstimate?.minutes,
             fullByTs = chargeEstimate?.let { now + (it.minutes * 60_000).roundToLong() },
-            chargeSessionsLearned = chargeEstimate?.sessionCount ?: 0,
+            chargeSessionsLearned = chargeEstimate?.sessions ?: 0,
+            minutesToFullSource = chargeEstimate?.let { sourceLabel(it.source) },
 
             hourlyDrain = Estimates.hourlyDrain(samples, now),
             deepSleep = deepSleep,
@@ -99,6 +133,13 @@ class Repository(
 
             apps = usage.topApps(now, DRAIN_WINDOW_MS),
             usageAccessGranted = usage.hasAccess(),
+            attribution = attribution,
+
+            pack = pack,
+            platformHealth = platform.health,
+            platformCycleCount = platform.cycleCount,
+            platformCycleSource = platform.cycleSource,
+            platformSoh = platform.gaugeSohPct,
 
             sessions = toRows(sessions, capacity?.mah ?: design).take(24),
             sessionsTotal = sessions.size,
@@ -137,6 +178,10 @@ class Repository(
             peakW = session.peakW,
             curve = curveOf(session.curve),
             taperStartPct = Estimates.taperStartPct(session),
+            endedBy = session.endedBy,
+            limitHold = session.limitHold,
+            pauseCount = session.pauseCount,
+            fullCoverage = session.fullCoverage,
         )
     }
 
@@ -166,6 +211,26 @@ class Repository(
                 watts = it.powerW,
             )
         }
+    }
+
+    private fun foregroundSpans(now: Long): List<com.joyalgeorge.watt.domain.ForegroundSpan> {
+        val cached = spanCache
+        if (cached != null && now - cached.first < SPAN_CACHE_MS) return cached.second
+        val fresh = usageEvents.spans(now, DRAIN_WINDOW_MS)
+        spanCache = now to fresh
+        return fresh
+    }
+
+    private fun labelsFor(packages: List<String>): Map<String, String> {
+        val missing = packages.filterNot { labelCache.containsKey(it) }
+        if (missing.isNotEmpty()) labelCache.putAll(usageEvents.labels(missing))
+        return labelCache
+    }
+
+    private fun sourceLabel(source: CurveSource): String = when (source) {
+        CurveSource.THIS_CHARGER -> "this charger"
+        CurveSource.ANY_CHARGER -> "other chargers"
+        CurveSource.OVERALL_RATE -> "one measured rate"
     }
 
     private fun pluggedLabel(plugged: Int): String = when (plugged) {

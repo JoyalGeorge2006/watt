@@ -33,6 +33,7 @@ import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.ChargeAlarmCard
+import com.joyalgeorge.watt.ui.components.ChargeCurveCard
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
@@ -115,6 +116,9 @@ fun ChargeScreen(
                         NotMeasured("Not measured yet. These totals come from recorded charge sessions.")
                     }
                 }
+            }
+            item {
+                ChargeCurveCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {

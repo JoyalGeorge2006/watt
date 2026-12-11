@@ -34,11 +34,23 @@ data class ChargeSession(
     val addedUah: Long,
     val peakW: Double?,
     val curve: List<Sample>,
+    /** Why the state machine closed this session. */
+    val endedBy: SessionEnd = SessionEnd.END_OF_DATA,
+    /** The charger held at a ceiling, so the session stops where the hold began. */
+    val limitHold: Boolean = false,
+    /** Charger blips of 60 s or less that the state machine folded into this session. */
+    val pauseCount: Int = 0,
 ) {
     val durationMin: Long get() = (endTs - startTs) / 60_000L
     val gainedPct: Int get() = endLevel - startLevel
     val addedMah: Double? get() = if (addedUah > 0) addedUah / 1000.0 else null
     val reachedFull: Boolean get() = endLevel >= 95
+
+    /** True when the charge covered the top of the curve, which is what a learned curve needs. */
+    val fullCoverage: Boolean get() = endLevel >= SessionMachine.FULL_COVERAGE_PCT
+
+    /** The charger this session was measured on, or null when it reported no current. */
+    val charger: ChargerKey? get() = ChargerKey.of(curve)
 }
 
 enum class Confidence { LOW, MEDIUM, HIGH }

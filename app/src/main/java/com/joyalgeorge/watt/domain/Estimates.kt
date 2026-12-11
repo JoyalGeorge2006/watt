@@ -13,7 +13,6 @@ import kotlin.math.sqrt
 object Estimates {
 
     private const val MIN_SESSION_GAIN_PCT = 15
-    private const val MAX_GAP_MS = 30 * 60 * 1000L
 
     /** Drain intervals can be coarser than session samples: a two hour gap still measures a rate. */
     private const val MAX_RATE_GAP_MS = 120 * 60 * 1000L
@@ -26,55 +25,12 @@ object Estimates {
     }
 
     /**
-     * Splits a sample stream into charge sessions. A session starts when the charger appears and
-     * ends when it goes away; a gap longer than [MAX_GAP_MS] with no sample closes it too.
+     * Splits a sample stream into charge sessions. The rules live in [SessionMachine]: a session
+     * survives a charger blip of 60 s or less, splits when the charger is away longer than that,
+     * and stops where the phone holds at a charge limit.
      */
-    fun sessions(samples: List<Sample>): List<ChargeSession> {
-        val result = mutableListOf<ChargeSession>()
-        var current = mutableListOf<Sample>()
-        var lastPlugged = false
-        for (s in samples.sortedBy { it.ts }) {
-            val plugged = s.plugged != 0
-            if (plugged && !lastPlugged) {
-                if (current.size >= 2) result += buildSession(current)
-                current = mutableListOf(s)
-            } else if (plugged) {
-                if (current.isNotEmpty() && s.ts - current.last().ts > MAX_GAP_MS) {
-                    if (current.size >= 2) result += buildSession(current)
-                    current = mutableListOf(s)
-                } else {
-                    current += s
-                }
-            } else if (current.isNotEmpty()) {
-                current += s
-                if (current.size >= 2) result += buildSession(current)
-                current = mutableListOf()
-            }
-            lastPlugged = plugged
-        }
-        if (current.size >= 2) result += buildSession(current)
-        return result.sortedByDescending { it.startTs }
-    }
-
-    private fun buildSession(points: List<Sample>): ChargeSession {
-        val first = points.first()
-        val last = points.last()
-        val added = if (first.counterKnown && last.counterKnown) {
-            max(0L, last.counterUah - first.counterUah)
-        } else {
-            0L
-        }
-        val peak = points.mapNotNull { it.powerW }.maxOrNull()
-        return ChargeSession(
-            startTs = first.ts,
-            endTs = last.ts,
-            startLevel = first.level,
-            endLevel = last.level,
-            addedUah = added,
-            peakW = peak,
-            curve = points,
-        )
-    }
+    fun sessions(samples: List<Sample>, config: SessionConfig = SessionConfig()): List<ChargeSession> =
+        SessionMachine.sessions(samples, config)
 
     /** Full-pack capacity implied by one session: charge moved divided by the level it moved. */
     fun capacityFrom(session: ChargeSession): Double? {
