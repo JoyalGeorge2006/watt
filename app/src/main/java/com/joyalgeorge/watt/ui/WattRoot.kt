@@ -227,16 +227,6 @@ fun WattRoot(app: WattApp) {
             Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                 val session = openSession
                 when {
-                    openDetail != null -> WattDetailScreen(
-                        detail = openDetail!!,
-                        ui = ui,
-                        onBack = { openDetail = null },
-                        onThresholdChange = { value ->
-                            app.prefs.alarmThreshold = value
-                            ui = ui.copy(alarmThreshold = value)
-                        },
-                    )
-
                     session != null -> SessionScreen(
                         session = session,
                         ui = ui,
@@ -342,7 +332,9 @@ fun WattRoot(app: WattApp) {
 
                     else -> when (destination) {
                         WattDestination.NOW -> NowScreen(
-                        onOpenDetail = { openDetail = WattDetail.TIME_LEFT },
+                        onOpenDetail = { openDetail = it },
+                            detail = openDetail.takeIf { it?.page == WattDestination.NOW },
+                            onBack = { openDetail = null },
                             ui = ui,
                             onSelect = { destination = it },
                             onSettings = { settingsOpen = true },
@@ -353,14 +345,18 @@ fun WattRoot(app: WattApp) {
                         )
 
                         WattDestination.HEALTH -> HealthScreen(
-                        onOpenDetail = { openDetail = WattDetail.CAPACITY },
+                        onOpenDetail = { openDetail = it },
+                            detail = openDetail.takeIf { it?.page == WattDestination.HEALTH },
+                            onBack = { openDetail = null },
                             ui = ui,
                             onSelect = { destination = it },
                             onSettings = { settingsOpen = true },
                         )
 
                         WattDestination.USE -> UseScreen(
-                        onOpenDetail = { openDetail = WattDetail.DRAIN },
+                        onOpenDetail = { openDetail = it },
+                            detail = openDetail.takeIf { it?.page == WattDestination.USE },
+                            onBack = { openDetail = null },
                             ui = ui,
                             onSelect = { destination = it },
                             onSettings = { settingsOpen = true },
@@ -372,7 +368,9 @@ fun WattRoot(app: WattApp) {
                         )
 
                         WattDestination.CHARGE -> ChargeScreen(
-                        onOpenDetail = { openDetail = WattDetail.TIME_TO_FULL },
+                        onOpenDetail = { openDetail = it },
+                            detail = openDetail.takeIf { it?.page == WattDestination.CHARGE },
+                            onBack = { openDetail = null },
                             ui = ui,
                             onSelect = { destination = it },
                             onSettings = { settingsOpen = true },

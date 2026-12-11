@@ -48,6 +48,8 @@ import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
 import com.joyalgeorge.watt.ui.components.WattNavBar
 import com.joyalgeorge.watt.ui.components.WavyBar
+import com.joyalgeorge.watt.ui.components.QuietCard
+import java.util.Locale
 
 @Composable
 fun UseScreen(
@@ -55,9 +57,9 @@ fun UseScreen(
     onSelect: (WattDestination) -> Unit,
     onSettings: () -> Unit,
     onGrantUsageAccess: () -> Unit,
-    detail: Boolean = false,
+    detail: WattDetail? = null,
     onBack: (() -> Unit)? = null,
-    onOpenDetail: (() -> Unit)? = null,
+    onOpenDetail: (WattDetail) -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -71,25 +73,25 @@ fun UseScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { TipHost(page = TipPage.USE, ui = ui) }
-            if (detail && onBack != null) {
+            if (detail == null) item { TipHost(page = TipPage.USE, ui = ui) }
+            if (detail != null && onBack != null) {
                 item {
                     BackHeader(
-                        title = "Drain",
-                        supporting = "How the rate was measured",
+                        title = detail.title,
+                        supporting = detail.supporting,
                         onBack = onBack,
                     )
                 }
             }
             item {
-                if (!detail) WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
+                if (detail == null) WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
             }
-            if (!detail) {
+            if (detail == null) {
                 item {
                     WattCard(
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
-                            .clickable { onOpenDetail?.invoke() },
+                            .clickable { onOpenDetail(WattDetail.DRAIN) },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -130,6 +132,131 @@ fun UseScreen(
                 }
             }
 
+            if (detail == null) {
+                item {
+                    QuietCard(
+                        title = "Drain by hour",
+                        headline = ui.hourlyDrain.filterNotNull().maxOrNull()
+                            ?.let { String.format(Locale.US, "%.1f %%/h", it) },
+                        state = "busiest hour",
+                        onClick = { onOpenDetail(WattDetail.DRAIN_BY_HOUR) },
+                    )
+                }
+                item {
+                    val moved = ui.screenOnPctUsed + ui.screenOffPctUsed
+                    QuietCard(
+                        title = "Used by screen state",
+                        headline = if (moved > 0.0) "${moved.toInt()}%" else null,
+                        state = if (moved > 0.0) "charge moved, last 24 h" else null,
+                        onClick = { onOpenDetail(WattDetail.USED_BY_SCREEN_STATE) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Screen on time",
+                        headline = if (ui.screenOnMinutes > 0.0) {
+                            Format.durationCompact(ui.screenOnMinutes.toLong())
+                        } else {
+                            null
+                        },
+                        state = if (ui.screenOnMinutes > 0.0) "last 24 h" else null,
+                        onClick = { onOpenDetail(WattDetail.SCREEN_ON_TIME) },
+                    )
+                }
+                item {
+                    val week = ui.sevenDay
+                    QuietCard(
+                        title = "Seven days",
+                        headline = week?.overallPctPerHour
+                            ?.let { String.format(Locale.US, "%.1f %%/h", it) },
+                        state = "overall average",
+                        onClick = { onOpenDetail(WattDetail.SEVEN_DAYS) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Deep sleep",
+                        headline = ui.deepSleep?.fraction?.let { "${(it * 100).toInt()}%" },
+                        state = if (ui.deepSleep?.fraction != null) "asleep" else null,
+                        onClick = { onOpenDetail(WattDetail.DEEP_SLEEP) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Apps",
+                        headline = if (ui.usageAccessGranted && ui.apps.isNotEmpty()) {
+                            ui.apps.size.toString()
+                        } else {
+                            null
+                        },
+                        state = if (ui.usageAccessGranted && ui.apps.isNotEmpty()) "used the screen" else null,
+                        onClick = { onOpenDetail(WattDetail.APPS) },
+                    )
+                }
+            }
+            if (detail == WattDetail.DRAIN) {
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel(text = "Drain", trailing = "last 24 h")
+                        Spacer(Modifier.height(6.dp))
+                        val rate = Format.rate(ui.drainOverall)
+                        if (rate != null) {
+                            Text(
+                                text = "$rate %/h",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "over ${Format.durationCompact((ui.drainHoursObserved * 60).toLong())} measured",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            UnmeasuredValue(
+                                reason = "Drain needs unplugged time with samples across it before Watt can " +
+                                    "give you a rate rather than a guess.",
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Screen on",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = Format.rate(ui.drainScreenOn)?.let { "$it %/h" } ?: "not measured",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                ConfidenceChip(ui.drainOnConfidence)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Screen off",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = Format.rate(ui.drainScreenOff)?.let { "$it %/h" } ?: "not measured",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                ConfidenceChip(ui.drainOffConfidence)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        PartialNote(
+                            partial = PartialSet.of(listOf(ui.drainScreenOn, ui.drainScreenOff)),
+                            missing = "Screen-on and screen-off are measured separately, each from its own " +
+                                "intervals, so one can be measured while the other is not.",
+                        )
+                    }
+                }
+            }
+            if (detail == WattDetail.DRAIN_BY_HOUR) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(text = "Drain by hour", trailing = "last 24 h")
@@ -226,6 +353,8 @@ fun UseScreen(
                     )
                 }
             }
+            }
+            if (detail == WattDetail.USED_BY_SCREEN_STATE) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(text = "Used by screen state", trailing = "last 24 h")
@@ -258,6 +387,8 @@ fun UseScreen(
                     }
                 }
             }
+            }
+            if (detail == WattDetail.SCREEN_ON_TIME) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(text = "Screen on time", trailing = "last 24 h")
@@ -278,6 +409,8 @@ fun UseScreen(
                     }
                 }
             }
+            }
+            if (detail == WattDetail.SEVEN_DAYS) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(text = "Seven days", trailing = "average")
@@ -334,6 +467,8 @@ fun UseScreen(
                     }
                 }
             }
+            }
+            if (detail == WattDetail.DEEP_SLEEP) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -364,6 +499,8 @@ fun UseScreen(
                     }
                 }
             }
+            }
+            if (detail == WattDetail.APPS) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(text = "Apps", trailing = "foreground time")
@@ -439,6 +576,7 @@ fun UseScreen(
                         }
                     }
                 }
+            }
             }
             item {
                 AppAttributionCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))

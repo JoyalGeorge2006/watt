@@ -1,10 +1,13 @@
 package com.joyalgeorge.watt.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,4 +70,38 @@ fun ChargeAlarmCard(
     )
     Spacer(Modifier.height(16.dp))
     QuietHoursChip(startMinutes = quietStart, endMinutes = quietEnd)
+}
+
+/**
+ * The alarm on a page surface: the threshold and its slider stay, because the slider is a control,
+ * and what the threshold costs the pack lives on the card's own page.
+ */
+@Composable
+fun AlarmFaceCard(ui: com.joyalgeorge.watt.ui.WattUi, onThresholdChange: (Int) -> Unit, onClick: () -> Unit) {
+    WattCard(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .clickable { onClick() },
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Charge alarm",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${ui.alarmThreshold}%",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            androidx.compose.material3.Icon(
+                imageVector = Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        WattSlider(value = ui.alarmThreshold, valueRange = 50..100, onValueChange = onThresholdChange)
+    }
 }

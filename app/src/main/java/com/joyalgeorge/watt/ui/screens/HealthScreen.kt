@@ -53,15 +53,17 @@ import com.joyalgeorge.watt.ui.components.WavyBar
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import com.joyalgeorge.watt.ui.components.QuietCard
+import com.joyalgeorge.watt.domain.PlatformHealth
 
 @Composable
 fun HealthScreen(
     ui: WattUi,
     onSelect: (WattDestination) -> Unit,
     onSettings: () -> Unit,
-    detail: Boolean = false,
+    detail: WattDetail? = null,
     onBack: (() -> Unit)? = null,
-    onOpenDetail: (() -> Unit)? = null,
+    onOpenDetail: (WattDetail) -> Unit = {},
 ) {
     val health = ui.health
     Scaffold(
@@ -76,25 +78,25 @@ fun HealthScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { TipHost(page = TipPage.HEALTH, ui = ui) }
-            if (detail && onBack != null) {
+            if (detail == null) item { TipHost(page = TipPage.HEALTH, ui = ui) }
+            if (detail != null && onBack != null) {
                 item {
                     BackHeader(
-                        title = "Capacity",
-                        supporting = "How the figure was measured",
+                        title = detail.title,
+                        supporting = detail.supporting,
                         onBack = onBack,
                     )
                 }
             }
             item {
-                if (!detail) WattHeader(title = "Health", supporting = verdict(ui), onSettings = onSettings)
+                if (detail == null) WattHeader(title = "Health", supporting = verdict(ui), onSettings = onSettings)
             }
-            if (!detail) {
+            if (detail == null) {
                 item {
                     WattCard(
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
-                            .clickable { onOpenDetail?.invoke() },
+                            .clickable { onOpenDetail(WattDetail.CAPACITY) },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -130,7 +132,7 @@ fun HealthScreen(
                 }
             }
 
-            if (detail) {
+            if (detail == WattDetail.CAPACITY) {
                 item {
                     WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                         SectionLabel("Capacity")
@@ -183,14 +185,95 @@ fun HealthScreen(
                     }
                 }
             }
-            item { EfficiencyCard(health) }
-            item { CapacityScatterCard(health) }
-            item { DailyWearCard(health) }
-            item { MonthlyAdviceCard(health.advice) }
-            item { TopOffCard(health.topOff) }
-            item {
-                PlatformHealthCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
+            if (detail == null) {
+                item {
+                    QuietCard(
+                        title = "Efficiency",
+                        headline = health.efficiency?.let { String.format(Locale.US, "%.0f%%", it.percentPerCycle) },
+                        state = health.efficiency?.let { "${it.sessions} charges" },
+                        onClick = { onOpenDetail(WattDetail.EFFICIENCY) },
+                    )
+                }
+                item {
+                    val plot = health.scatter
+                    QuietCard(
+                        title = "Capacity per charge",
+                        headline = if (plot.hasDots) Format.mah(plot.medianMah) else null,
+                        state = if (plot.hasDots) "${plot.measured} measured" else null,
+                        onClick = { onOpenDetail(WattDetail.CAPACITY_PER_CHARGE) },
+                    )
+                }
+                item {
+                    val days = health.dailyWear
+                    QuietCard(
+                        title = "Wear by day",
+                        headline = if (days.any { it.cycles != null }) days.size.toString() else null,
+                        state = if (days.any { it.cycles != null }) "days measured" else null,
+                        onClick = { onOpenDetail(WattDetail.WEAR) },
+                    )
+                }
+                item {
+                    val advice = health.advice
+                    QuietCard(
+                        title = "Full charge once a month",
+                        headline = when (advice.state) {
+                            AdviceState.DONE -> "Done this month"
+                            AdviceState.NEEDED -> "Charge full"
+                            AdviceState.NOT_MEASURED -> null
+                        },
+                        state = when (advice.state) {
+                            AdviceState.DONE -> advice.lastFullTs?.let { Format.dayMonth(it) }
+                            AdviceState.NEEDED -> "none in ${advice.windowDays} days"
+                            AdviceState.NOT_MEASURED -> null
+                        },
+                        onClick = { onOpenDetail(WattDetail.ADVICE) },
+                    )
+                }
+                item {
+                    val report = health.topOff
+                    QuietCard(
+                        title = "100% is not always full",
+                        headline = when (report.state) {
+                            TopOffState.DETECTED -> "Not full at 100%"
+                            TopOffState.NOT_SEEN -> "Full at 100%"
+                            TopOffState.NOT_MEASURED -> null
+                        },
+                        state = if (report.state == TopOffState.DETECTED) {
+                            "${report.keptCharging} of ${report.fullCharges} charges"
+                        } else {
+                            null
+                        },
+                        onClick = { onOpenDetail(WattDetail.TOP_OFF) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "What the phone reports",
+                        headline = PlatformHealth.label(ui.platformHealth),
+                        state = ui.platformCycleCount?.let { "$it cycles" },
+                        onClick = { onOpenDetail(WattDetail.PLATFORM_HEALTH) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "What it means",
+                        headline = Format.years(ui.yearsTo80),
+                        state = ui.chargesPerMonth?.let { "${it.toInt()} charges a month" },
+                        onClick = { onOpenDetail(WattDetail.WHAT_IT_MEANS) },
+                    )
+                }
             }
+            if (detail == WattDetail.EFFICIENCY) item { EfficiencyCard(health) }
+            if (detail == WattDetail.CAPACITY_PER_CHARGE) item { CapacityScatterCard(health) }
+            if (detail == WattDetail.WEAR) item { DailyWearCard(health) }
+            if (detail == WattDetail.ADVICE) item { MonthlyAdviceCard(health.advice) }
+            if (detail == WattDetail.TOP_OFF) item { TopOffCard(health.topOff) }
+            if (detail == WattDetail.PLATFORM_HEALTH) {
+                item {
+                    PlatformHealthCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
+                }
+            }
+            if (detail == WattDetail.WHAT_IT_MEANS) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel("What it means")
@@ -222,6 +305,7 @@ fun HealthScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

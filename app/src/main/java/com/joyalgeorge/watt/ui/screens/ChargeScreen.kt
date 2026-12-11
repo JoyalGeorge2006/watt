@@ -55,6 +55,10 @@ import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
 import com.joyalgeorge.watt.ui.components.WattNavBar
 import java.util.Locale
+import com.joyalgeorge.watt.ui.components.AlarmFaceCard
+import com.joyalgeorge.watt.ui.components.UnmeasuredValue
+import com.joyalgeorge.watt.ui.components.ConfidenceLine
+import com.joyalgeorge.watt.ui.components.QuietCard
 
 @Composable
 fun ChargeScreen(
@@ -66,9 +70,9 @@ fun ChargeScreen(
     onOpenHistory: () -> Unit,
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
-    detail: Boolean = false,
+    detail: WattDetail? = null,
     onBack: (() -> Unit)? = null,
-    onOpenDetail: (() -> Unit)? = null,
+    onOpenDetail: (WattDetail) -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -82,8 +86,8 @@ fun ChargeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { TipHost(page = TipPage.CHARGE, ui = ui) }
-            if (!detail) {
+            if (detail == null) item { TipHost(page = TipPage.CHARGE, ui = ui) }
+            if (detail == null) {
                 item {
                     WattHeader(
                         title = "Charge",
@@ -92,58 +96,129 @@ fun ChargeScreen(
                     )
                 }
             }
-            if (detail && onBack != null) {
+            if (detail != null && onBack != null) {
                 item {
                     BackHeader(
-                        title = "Time to full",
-                        supporting = "What the estimate is built from",
+                        title = detail.title,
+                        supporting = detail.supporting,
                         onBack = onBack,
                     )
                 }
-            } else {
+            }
+            if (detail == null) {
                 item {
-                    WattCard(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .clickable { onOpenDetail?.invoke() },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                SectionLabel("Time to full")
-                                Spacer(Modifier.height(6.dp))
-                                val hero = Format.duration(ui.minutesToFull)
-                                if (hero != null) {
-                                    Text(
-                                        text = hero,
-                                        style = MaterialTheme.typography.displayLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Not measured",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = if (ui.charging) "charging now" else "not charging",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    QuietCard(
+                        title = "Time to full",
+                        headline = Format.duration(ui.minutesToFull),
+                        state = if (ui.charging) "charging now" else "not charging",
+                        onClick = { onOpenDetail(WattDetail.TIME_TO_FULL) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Live",
+                        headline = ui.currentMa?.let { String.format(Locale.US, "%+.0f mA", it) },
+                        state = if (ui.charging) "charging" else "discharging",
+                        onClick = { onOpenDetail(WattDetail.LIVE) },
+                    )
+                }
+                item {
+                    AlarmFaceCard(
+                        ui = ui,
+                        onThresholdChange = onThresholdChange,
+                        onClick = { onOpenDetail(WattDetail.ALARM) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Charge totals",
+                        headline = ui.fullCharges?.toString(),
+                        state = "full charges, last 30 days",
+                        onClick = { onOpenDetail(WattDetail.TOTALS) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Charge curve",
+                        headline = ui.avgPeakW?.let { String.format(Locale.US, "%.1f W", it) },
+                        state = "average peak",
+                        onClick = { onOpenDetail(WattDetail.CURVE) },
+                    )
+                }
+                item {
+                    QuietCard(
+                        title = "Recent sessions",
+                        headline = if (ui.sessionsTotal > 0) ui.sessionsTotal.toString() else null,
+                        state = "charges kept",
+                        onClick = { onOpenDetail(WattDetail.SESSIONS) },
+                    )
+                }
+                if (ui.dischargeSessions.isNotEmpty()) {
+                    item {
+                        QuietCard(
+                            title = "Discharged",
+                            headline = ui.dischargeSessions.size.toString(),
+                            state = if (ui.dischargeSessions.size == 1) "session" else "sessions",
+                            onClick = { onOpenDetail(WattDetail.DISCHARGED) },
+                        )
+                    }
+                }
+                item {
+                    ExportButtons(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        onExportCsv = onExportCsv,
+                        onExportJson = onExportJson,
+                        label = "Export CSV",
+                    )
+                }
+            }
+            if (detail == WattDetail.TIME_TO_FULL) {
+                item {
+                    WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel("Time to full")
+                        Spacer(Modifier.height(6.dp))
+                        val duration = Format.duration(ui.minutesToFull)
+                        if (duration != null) {
+                            Text(
+                                text = duration,
+                                style = MaterialTheme.typography.displayLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        } else {
+                            UnmeasuredValue(
+                                reason = "Time to full needs one recorded charge that reaches full on " +
+                                    "this charger.",
                             )
                         }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = if (ui.charging) "charging now" else "not charging",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (ui.minutesToFullConfidence != null) {
+                            Spacer(Modifier.height(12.dp))
+                            ConfidenceLine(ui.minutesToFullConfidence)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        NotMeasured(
+                            text = "From ${ui.minutesToFullSource ?: "your charger"}, learned from charges " +
+                                "Watt recorded on it.",
+                        )
                     }
                 }
             }
-            item {
-                LiveReadingsCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
+            if (detail == WattDetail.CURVE) {
+                item {
+                    ChargeCurveCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
+                }
             }
+            if (detail == WattDetail.LIVE) {
+                item {
+                    LiveReadingsCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
+                }
+            }
+            if (detail == WattDetail.ALARM) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     ChargeAlarmCard(
@@ -155,6 +230,8 @@ fun ChargeScreen(
                     )
                 }
             }
+            }
+            if (detail == WattDetail.TOTALS) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     val totals = PartialSet.of(listOf(ui.fullCharges, ui.energyAddedAh, ui.avgPeakW))
@@ -194,9 +271,8 @@ fun ChargeScreen(
                     )
                 }
             }
-            item {
-                ChargeCurveCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
             }
+            if (detail == WattDetail.SESSIONS) {
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel(
@@ -227,7 +303,9 @@ fun ChargeScreen(
                     }
                 }
             }
+            }
             if (ui.dischargeSessions.isNotEmpty()) {
+            if (detail == WattDetail.DISCHARGED) {
                 item {
                     WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                         SectionLabel(
@@ -243,13 +321,6 @@ fun ChargeScreen(
                     }
                 }
             }
-            item {
-                ExportButtons(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    onExportCsv = onExportCsv,
-                    onExportJson = onExportJson,
-                    label = "Export CSV",
-                )
             }
         }
     }

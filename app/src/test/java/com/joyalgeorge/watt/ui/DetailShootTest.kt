@@ -47,4 +47,7 @@ class DetailShootTest {
 
     @Test
     fun capacityDetail() = shoot("17-detail-capacity", WattDetail.CAPACITY)
+
+    @Test
+    fun timeToFullDetail() = shoot("18-detail-time-to-full", WattDetail.TIME_TO_FULL)
 }
