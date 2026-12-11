@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.ui.WattUi
+import com.joyalgeorge.watt.ui.components.AppAttributionCard
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.HourAxis
 import com.joyalgeorge.watt.ui.components.HourlyBars
@@ -235,6 +236,9 @@ fun UseScreen(
                         }
                     }
                 }
+            }
+            item {
+                AppAttributionCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 Text(

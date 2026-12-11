@@ -26,6 +26,7 @@ import com.joyalgeorge.watt.ui.components.ChartCaption
 import com.joyalgeorge.watt.ui.components.CurveChart
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.SessionFlagsCard
 import com.joyalgeorge.watt.ui.components.StatBlock
 import com.joyalgeorge.watt.ui.components.WattCard
 import java.util.Locale
@@ -104,6 +105,9 @@ fun SessionScreen(
                             NotMeasured("This phone did not report charge counter or current for this session.")
                         }
                     }
+                }
+                item {
+                    SessionFlagsCard(session = session, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 item {
                     WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {

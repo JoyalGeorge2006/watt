@@ -20,6 +20,7 @@ import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.NotMeasured
 import com.joyalgeorge.watt.ui.components.PillChip
+import com.joyalgeorge.watt.ui.components.PlatformHealthCard
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.TrendChart
 import com.joyalgeorge.watt.ui.components.WattCard
@@ -105,6 +106,9 @@ fun HealthScreen(
                         )
                     }
                 }
+            }
+            item {
+                PlatformHealthCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
