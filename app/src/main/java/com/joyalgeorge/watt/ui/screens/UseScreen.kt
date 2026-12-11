@@ -1,0 +1,256 @@
+package com.joyalgeorge.watt.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.ui.WattUi
+import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
+import com.joyalgeorge.watt.ui.components.HourAxis
+import com.joyalgeorge.watt.ui.components.HourlyBars
+import com.joyalgeorge.watt.ui.components.NotMeasured
+import com.joyalgeorge.watt.ui.components.RowDivider
+import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.WattCard
+import com.joyalgeorge.watt.ui.components.WattDestination
+import com.joyalgeorge.watt.ui.components.WattHeader
+import com.joyalgeorge.watt.ui.components.WattNavBar
+import com.joyalgeorge.watt.ui.components.WavyBar
+
+@Composable
+fun UseScreen(
+    ui: WattUi,
+    onSelect: (WattDestination) -> Unit,
+    onSettings: () -> Unit,
+    onGrantUsageAccess: () -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = { WattNavBar(WattDestination.USE, onSelect) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                WattHeader(title = "Use", supporting = supporting(ui), onSettings = onSettings)
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel(text = "Drain by hour", trailing = "last 24 h")
+                    Spacer(Modifier.height(12.dp))
+                    if (ui.hourlyDrain.any { it != null }) {
+                        HourlyBars(values = ui.hourlyDrain)
+                        Spacer(Modifier.height(6.dp))
+                        HourAxis()
+                    } else {
+                        EmptyChartPlaceholder("Not measured yet. Watt records drain while it has samples.")
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    RowDivider()
+                    Spacer(Modifier.height(14.dp))
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Screen on",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val on = Format.rate(ui.drainScreenOn)
+                            if (on != null) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = on,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "%/h",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(bottom = 3.dp),
+                                    )
+                                }
+                            } else {
+                                NotMeasured()
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Screen off",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val off = Format.rate(ui.drainScreenOff)
+                            if (off != null) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = off,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "%/h",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(bottom = 3.dp),
+                                    )
+                                }
+                            } else {
+                                NotMeasured()
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Deep sleep",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val fraction = ui.deepSleep?.fraction
+                        if (fraction != null) {
+                            Text(
+                                text = "${(fraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    if (ui.deepSleep != null) {
+                        WavyBar(progress = (ui.deepSleep.fraction ?: 0.0).toFloat())
+                        Spacer(Modifier.height(12.dp))
+                        val asleep = Format.durationCompact(ui.deepSleep.asleepMs / 60_000)
+                        val window = Format.durationCompact(ui.deepSleep.windowMs / 60_000)
+                        NotMeasured("$asleep asleep of $window measured ${ui.deepSleepLabel ?: ""}".trim())
+                    } else {
+                        NotMeasured("Not measured yet. Deep sleep is elapsed realtime minus awake time.")
+                    }
+                }
+            }
+            item {
+                WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SectionLabel(text = "Apps", trailing = "foreground time")
+                    Spacer(Modifier.height(12.dp))
+                    when {
+                        !ui.usageAccessGranted -> {
+                            NotMeasured("Not measured: Watt needs usage access to read app foreground time.")
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Allow usage access",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(androidx.compose.ui.graphics.Color.Transparent),
+                            ) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = onGrantUsageAccess,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    Text("Open usage access settings")
+                                }
+                            }
+                        }
+                        ui.apps.isEmpty() -> NotMeasured("No app used the screen in the last 24 h.")
+                        else -> {
+                            val maxMs = ui.apps.maxOf { it.foregroundMs }.coerceAtLeast(1)
+                            ui.apps.forEach { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.width(110.dp),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(8.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(app.foregroundMs.toFloat() / maxMs)
+                                                .height(8.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = Format.durationCompact(app.foregroundMs / 60_000),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    text = "Per-app figures are foreground time from the phone. Android does not expose " +
+                        "real per-app power draw, so Watt does not show one.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun supporting(ui: WattUi): String = when {
+    ui.drainOverall == null -> "Measuring. Not enough history to judge yet."
+    ui.hourlyDrain.none { it != null } -> "Nothing measured in the last 24 hours."
+    else -> "Measured on this phone, last 24 hours."
+}
