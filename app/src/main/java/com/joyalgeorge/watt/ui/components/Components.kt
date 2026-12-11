@@ -55,6 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LinearWavyProgressIndicator
+import com.joyalgeorge.watt.domain.EstimateConfidence
+import com.joyalgeorge.watt.domain.PartialSet
+import com.joyalgeorge.watt.domain.label
 
 @Composable
 fun WattHeader(
@@ -234,6 +237,125 @@ fun NotMeasured(text: String = "Not measured yet", modifier: Modifier = Modifier
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The one way Watt puts a figure it does not have: the same two words in the place the number would
+ * go, then the app's own reason underneath. No dash, no zero, no blank space, and no number that
+ * nothing measured. Every card that can lack a value uses this, so "not measured" reads the same
+ * everywhere and means the same thing.
+ */
+@Composable
+fun UnmeasuredValue(
+    reason: String? = null,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    Column(modifier) {
+        Text(
+            text = "Not measured",
+            style = if (compact) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.displayMedium
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (reason != null) {
+            Spacer(Modifier.height(6.dp))
+            NotMeasured(reason)
+        }
+    }
+}
+
+/**
+ * A labelled figure that may not be there. Measured renders as the number it is; unmeasured renders
+ * as the standard "Not measured" with its reason, in the same slot, at the same size.
+ */
+@Composable
+fun StatValue(
+    label: String,
+    value: String?,
+    unit: String? = null,
+    reason: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    if (value != null) {
+        StatBlock(label = label, value = value, unit = unit, modifier = modifier)
+    } else {
+        Column(modifier = modifier) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Not measured",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (reason != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** "± 9% · medium confidence", or just the level when the estimate carries no measured spread. */
+fun confidenceChipText(confidence: EstimateConfidence): String {
+    val spread = confidence.spreadPct
+    return if (spread != null && spread.isFinite() && spread > 0.0) {
+        String.format(java.util.Locale.US, "± %.0f%% · %s", spread, confidence.label)
+    } else {
+        confidence.label
+    }
+}
+
+/** The chip alone, for a column too narrow to carry the history behind it. */
+@Composable
+fun ConfidenceChip(confidence: EstimateConfidence?, modifier: Modifier = Modifier) {
+    if (confidence == null) return
+    PillChip(text = confidenceChipText(confidence), modifier = modifier)
+}
+
+/**
+ * The confidence beside an estimate: the level and its measured spread, with the history it was
+ * counted from right beside it. Every estimate on screen carries one.
+ */
+@Composable
+fun ConfidenceLine(confidence: EstimateConfidence?, modifier: Modifier = Modifier) {
+    if (confidence == null) return
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        PillChip(text = confidenceChipText(confidence))
+        if (confidence.basis.isNotBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = confidence.basis,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * How much of a card's set of figures is measured. A card with two of three says so and names the
+ * one that is missing; a card with all three says nothing extra.
+ */
+@Composable
+fun PartialNote(partial: PartialSet, missing: String? = null, modifier: Modifier = Modifier) {
+    if (partial.isComplete) return
+    val head = if (partial.isEmpty) "Nothing here is measured yet." else "${partial.count}."
+    NotMeasured(
+        text = listOfNotNull(head, missing).joinToString(" "),
         modifier = modifier,
     )
 }

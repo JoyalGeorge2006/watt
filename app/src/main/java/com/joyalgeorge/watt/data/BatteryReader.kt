@@ -6,6 +6,8 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
+import com.joyalgeorge.watt.domain.PackSummary
+import com.joyalgeorge.watt.domain.PlatformBatteryState
 import com.joyalgeorge.watt.domain.Sample
 import java.io.File
 
@@ -21,6 +23,16 @@ class BatteryReader(private val context: Context, private val prefs: Prefs) {
     private val powerManager: PowerManager? =
         context.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
+    private val packReader = PackReader()
+
+    private val platform = PlatformBattery(context)
+
+    /** The pack as the phone describes it, cells and all. Null when it publishes no supplies. */
+    fun pack(): PackSummary? = packReader.summary()
+
+    /** What the platform reports about the battery's health and cycle count. */
+    fun platformState(): PlatformBatteryState = platform.state(pack())
+
     fun snapshot(): Sample? {
         val intent: Intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             ?: return null
@@ -29,8 +41,14 @@ class BatteryReader(private val context: Context, private val prefs: Prefs) {
         if (level < 0 || scale <= 0) return null
         val pct = (level * 100.0 / scale).toInt().coerceIn(0, 100)
         val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-        val voltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+        val reportedVoltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        // The battery service reports the pack, so its current and voltage are used as they come.
+        // The supply nodes are only a fallback, for phones whose battery service reports neither.
+        val pack = packReader.summary()
+        val reportedCurrent = currentNowUa()
+        val current = if (reportedCurrent != 0) reportedCurrent else pack?.currentUa ?: 0
+        val voltage = if (reportedVoltage > 0) reportedVoltage else pack?.voltageMv ?: -1
         return Sample(
             ts = System.currentTimeMillis(),
             level = pct,
@@ -108,8 +126,17 @@ class BatteryReader(private val context: Context, private val prefs: Prefs) {
     /**
      * Design capacity is not part of the public Android API. Some phones publish it in sysfs; when
      * they do not, this returns null and the app says so instead of guessing.
+     *
+     * A two-cell phone publishes a per-cell design capacity, so the pack total comes from
+     * [PackSummary] first and the raw node is only the fallback.
      */
     fun designCapacityMah(): Double? {
+        val fromPack = packReader.summary()?.designMah
+        if (fromPack != null && fromPack > 0) return fromPack
+        return rawDesignCapacityMah()
+    }
+
+    private fun rawDesignCapacityMah(): Double? {
         val candidates = listOf(
             "/sys/class/power_supply/battery/charge_full_design",
             "/sys/class/power_supply/bms/charge_full_design",

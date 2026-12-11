@@ -36,13 +36,17 @@ import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.ChargeAlarmCard
 import com.joyalgeorge.watt.ui.components.LiveReadingsCard
+import com.joyalgeorge.watt.domain.PartialSet
+import com.joyalgeorge.watt.ui.components.ChargeCurveCard
 import com.joyalgeorge.watt.ui.components.NotMeasured
+import com.joyalgeorge.watt.ui.components.PartialNote
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.SplitAction
 import com.joyalgeorge.watt.ui.components.StatBlock
 import com.joyalgeorge.watt.ui.components.Caption
 import com.joyalgeorge.watt.ui.components.SettingsRow
+import com.joyalgeorge.watt.ui.components.StatValue
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -95,13 +99,10 @@ fun ChargeScreen(
             }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    val totals = PartialSet.of(listOf(ui.fullCharges, ui.energyAddedAh, ui.avgPeakW))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
-                            if (ui.fullCharges != null) {
-                                StatBlock("Full charges", ui.fullCharges.toString())
-                            } else {
-                                StatBlock("Full charges", "—")
-                            }
+                            StatValue("Full charges", ui.fullCharges?.toString())
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             val energy = Format.energyTotal(ui.energyAddedAh, ui.energyAddedPct, ui.units)
@@ -112,12 +113,11 @@ fun ChargeScreen(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            val peak = ui.avgPeakW
-                            if (peak != null) {
-                                StatBlock("Avg peak", String.format(Locale.US, "%.1f", peak), "W")
-                            } else {
-                                StatBlock("Avg peak", "—")
-                            }
+                            StatValue(
+                                label = "Avg peak",
+                                value = ui.avgPeakW?.let { String.format(Locale.US, "%.1f", it) },
+                                unit = "W",
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -129,7 +129,15 @@ fun ChargeScreen(
                         Spacer(Modifier.height(10.dp))
                         NotMeasured("Not measured yet. These totals come from recorded charge sessions.")
                     }
+                    PartialNote(
+                        partial = totals,
+                        missing = "These come from recorded charge sessions: a full charge counts above 70%, " +
+                            "energy needs a charge counter, and the peak needs a measured power.",
+                    )
                 }
+            }
+            item {
+                ChargeCurveCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {

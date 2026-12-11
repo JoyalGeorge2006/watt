@@ -20,14 +20,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.domain.Units
+import com.joyalgeorge.watt.domain.PartialSet
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
 import com.joyalgeorge.watt.ui.components.BackHeader
 import com.joyalgeorge.watt.ui.components.ChartCaption
 import com.joyalgeorge.watt.ui.components.CurveChart
 import com.joyalgeorge.watt.ui.components.NotMeasured
+import com.joyalgeorge.watt.ui.components.PartialNote
 import com.joyalgeorge.watt.ui.components.SectionLabel
 import com.joyalgeorge.watt.ui.components.StatBlock
+import com.joyalgeorge.watt.ui.components.SessionFlagsCard
+import com.joyalgeorge.watt.ui.components.StatValue
 import com.joyalgeorge.watt.ui.components.WattCard
 import java.util.Locale
 
@@ -79,6 +83,7 @@ fun SessionScreen(
                 }
                 item {
                     WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        val measured = PartialSet.of(listOf(session.addedMah, session.peakW))
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
                                 val added = session.addedMah
@@ -94,15 +99,14 @@ fun SessionScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                StatBlock("Time", session.durationMin.toString(), "min")
+                                StatValue("Time", session.durationMin.toString(), "min")
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                val peak = session.peakW
-                                if (peak != null) {
-                                    StatBlock("Peak", String.format(Locale.US, "%.1f", peak), "W")
-                                } else {
-                                    StatBlock("Peak", "—")
-                                }
+                                StatValue(
+                                    label = "Peak",
+                                    value = session.peakW?.let { String.format(Locale.US, "%.1f", it) },
+                                    unit = "W",
+                                )
                             }
                         }
                         Spacer(Modifier.height(14.dp))
@@ -143,9 +147,16 @@ fun SessionScreen(
                         }
                         if (session.addedMah == null || session.peakW == null) {
                             Spacer(Modifier.height(10.dp))
-                            NotMeasured("This phone did not report charge counter or current for this session.")
+                            PartialNote(
+                                partial = measured,
+                                missing = "This phone did not report a charge counter or a current for this " +
+                                    "charge, so there is no mAh or peak to show.",
+                            )
                         }
                     }
+                }
+                item {
+                    SessionFlagsCard(session = session, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 item {
                     WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {

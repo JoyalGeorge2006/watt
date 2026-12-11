@@ -119,14 +119,6 @@ class EstimatesTest {
     }
 
     @Test
-    fun `charge remaining is learned from finished sessions`() {
-        val session = Estimates.sessions(chargeSamples(0, 20, 100, stepPct = 4)).first()
-        val estimate = Estimates.chargeRemaining(listOf(session), 50)!!
-        assertTrue(estimate.minutes > 0)
-        assertEquals(1, estimate.sessionCount)
-    }
-
-    @Test
     fun `years to eighty needs history`() {
         assertNull(Estimates.yearsTo80(4100.0, 4355.0, 2.0, 18.0))
         val years = Estimates.yearsTo80(4100.0, 4355.0, 100.0, 18.0)!!

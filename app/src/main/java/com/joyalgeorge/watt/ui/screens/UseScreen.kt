@@ -24,13 +24,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import com.joyalgeorge.watt.domain.Format
 import com.joyalgeorge.watt.domain.Units
+import com.joyalgeorge.watt.domain.PartialSet
 import com.joyalgeorge.watt.ui.WattUi
+import com.joyalgeorge.watt.ui.components.AppAttributionCard
+import com.joyalgeorge.watt.ui.components.ConfidenceChip
 import com.joyalgeorge.watt.ui.components.EmptyChartPlaceholder
 import com.joyalgeorge.watt.ui.components.HourAxis
 import com.joyalgeorge.watt.ui.components.HourlyBars
 import com.joyalgeorge.watt.ui.components.NotMeasured
+import com.joyalgeorge.watt.ui.components.PartialNote
 import com.joyalgeorge.watt.ui.components.RowDivider
 import com.joyalgeorge.watt.ui.components.SectionLabel
+import com.joyalgeorge.watt.ui.components.UnmeasuredValue
 import com.joyalgeorge.watt.ui.components.WattCard
 import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
@@ -104,8 +109,10 @@ fun UseScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                Spacer(Modifier.height(6.dp))
+                                ConfidenceChip(ui.drainOnConfidence)
                             } else {
-                                NotMeasured()
+                                UnmeasuredValue(compact = true)
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -138,11 +145,19 @@ fun UseScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                Spacer(Modifier.height(6.dp))
+                                ConfidenceChip(ui.drainOffConfidence)
                             } else {
-                                NotMeasured()
+                                UnmeasuredValue(compact = true)
                             }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    PartialNote(
+                        partial = PartialSet.of(listOf(ui.drainScreenOn, ui.drainScreenOff)),
+                        missing = "Screen-on and screen-off are measured separately, each from its own " +
+                            "intervals, so one can be measured while the other is not.",
+                    )
                 }
             }
             item {
@@ -358,6 +373,9 @@ fun UseScreen(
                         }
                     }
                 }
+            }
+            item {
+                AppAttributionCard(ui = ui, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 Text(
