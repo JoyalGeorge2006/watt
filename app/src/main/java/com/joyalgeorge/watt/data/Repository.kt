@@ -3,6 +3,7 @@ package com.joyalgeorge.watt.data
 import android.content.Context
 import com.joyalgeorge.watt.domain.Estimates
 import com.joyalgeorge.watt.domain.Sample
+import com.joyalgeorge.watt.domain.WearModel
 import com.joyalgeorge.watt.ui.CurvePoint
 import com.joyalgeorge.watt.ui.SessionRow
 import com.joyalgeorge.watt.ui.WattUi
@@ -50,6 +51,8 @@ class Repository(
         val chargeEstimate = current?.let { Estimates.chargeRemaining(sessions, it.level) }
         val chargesPerMonth = Estimates.chargesPerMonth(sessions, now)
         val yearsTo80 = Estimates.yearsTo80(capacity?.mah, design, cycles, chargesPerMonth ?: 0.0)
+
+        val health = WearModel.report(sessions, now)
 
         val lastMonth = sessions.filter { it.startTs >= now - 30L * 24 * 3_600_000L }
         val energyAdded = lastMonth.mapNotNull { it.addedMah }.takeIf { it.isNotEmpty() }?.sum()?.div(1000.0)
@@ -118,6 +121,8 @@ class Repository(
 
             sampleCount = samples.size,
             firstSampleTs = samples.firstOrNull()?.ts,
+
+            health = health,
         )
     }
 
