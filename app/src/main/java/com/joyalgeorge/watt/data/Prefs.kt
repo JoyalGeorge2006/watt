@@ -56,6 +56,34 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean("quietEnabled", true)
         set(value) = prefs.edit().putBoolean("quietEnabled", value).apply()
 
+    /** The level an alarm was held at during quiet hours, or null when nothing is owed. */
+    var heldAlarmLevel: Int?
+        get() = if (prefs.contains("heldAlarmLevel")) prefs.getInt("heldAlarmLevel", -1).takeIf { it >= 0 } else null
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove("heldAlarmLevel") else editor.putInt("heldAlarmLevel", value)
+            editor.apply()
+        }
+
+    /** When the held alarm was armed, so the delivered one can carry its real time. */
+    var heldAlarmTs: Long?
+        get() = if (prefs.contains("heldAlarmTs")) prefs.getLong("heldAlarmTs", 0L) else null
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove("heldAlarmTs") else editor.putLong("heldAlarmTs", value)
+            editor.apply()
+        }
+
+    /** Whether Watt has asked for the notification permission, so it asks once and then explains. */
+    var notificationsAsked: Boolean
+        get() = prefs.getBoolean("notificationsAsked", false)
+        set(value) = prefs.edit().putBoolean("notificationsAsked", value).apply()
+
+    /** Whether the one-time "Watt is measuring" notice has been posted. It is never posted twice. */
+    var freshNoticePosted: Boolean
+        get() = prefs.getBoolean("freshNoticePosted", false)
+        set(value) = prefs.edit().putBoolean("freshNoticePosted", value).apply()
+
     /** Manual design capacity in mAh; null means "use what the phone reports". */
     var designCapacityOverride: Double?
         get() = if (prefs.contains("designCapacity")) prefs.getFloat("designCapacity", 0f).toDouble() else null

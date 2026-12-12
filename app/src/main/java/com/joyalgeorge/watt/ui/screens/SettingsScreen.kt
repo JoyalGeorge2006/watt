@@ -60,6 +60,8 @@ fun SettingsScreen(
     onExportJson: () -> Unit,
     onReset: () -> Unit,
     onHideNotificationChange: (Boolean) -> Unit,
+    notificationsEnabled: Boolean = true,
+    onEnableNotifications: () -> Unit = {},
     onAskBatteryExemption: () -> Unit,
     onBatteryPromptDismiss: () -> Unit,
     onOpenDndAccess: () -> Unit,
@@ -107,6 +109,14 @@ fun SettingsScreen(
             item {
                 WattCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SectionLabel("Alerts")
+                    if (!notificationsEnabled) {
+                        SettingsRow(
+                            title = "Notifications",
+                            value = "Off, tap to allow",
+                            onClick = onEnableNotifications,
+                        )
+                        RowDivider()
+                    }
                     SettingsRow(
                         title = "Charge alarm",
                         value = "${ui.alarmThreshold}%",

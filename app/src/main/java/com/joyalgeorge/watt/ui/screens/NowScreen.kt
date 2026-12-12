@@ -43,6 +43,7 @@ import com.joyalgeorge.watt.ui.components.WattDestination
 import com.joyalgeorge.watt.ui.components.WattHeader
 import com.joyalgeorge.watt.ui.components.WattNavBar
 import com.joyalgeorge.watt.ui.components.WavyBar
+import com.joyalgeorge.watt.ui.components.PermissionCard
 
 @Composable
 fun NowScreen(
@@ -53,6 +54,8 @@ fun NowScreen(
     detail: WattDetail? = null,
     onBack: (() -> Unit)? = null,
     onOpenDetail: (WattDetail) -> Unit = {},
+    notificationsEnabled: Boolean = true,
+    onEnableNotifications: () -> Unit = {},
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -83,6 +86,15 @@ fun NowScreen(
                         title = "Now",
                         supporting = supportingLine(ui),
                         onSettings = onSettings,
+                    )
+                }
+            }
+            if (detail == null && !notificationsEnabled) {
+                item {
+                    PermissionCard(
+                        text = "Notifications are off, so the charge alarm cannot reach you.",
+                        action = "Allow",
+                        onAction = onEnableNotifications,
                     )
                 }
             }

@@ -23,6 +23,10 @@ import com.joyalgeorge.watt.domain.Sample
 import com.joyalgeorge.watt.domain.SamplingPolicy
 import java.util.Calendar
 import kotlin.concurrent.thread
+import com.joyalgeorge.watt.domain.AlarmAction
+import com.joyalgeorge.watt.domain.AlarmCopy
+import com.joyalgeorge.watt.domain.AlarmPolicy
+import com.joyalgeorge.watt.domain.Format
 
 /**
  * Records battery samples while the app is installed so every figure has a measurement behind it.
@@ -39,6 +43,8 @@ class MonitorService : Service() {
     private var lastPersistTs = 0L
     private var lastPruneTs = 0L
     private var alarmFiredThisSession = false
+
+    private val FRESH_NOTIFICATION_ID = 4102
 
     private val tick = object : Runnable {
         override fun run() {
@@ -111,7 +117,10 @@ class MonitorService : Service() {
         if (SamplingPolicy.shouldPersist(previous, sample, lastPersistTs)) {
             lastPersistTs = sample.ts
             lastStored = sample
+            val first = previous == null
             thread { runCatching { app.db.insert(sample) } }
+            // The one time Watt has nothing measured to show, it says what it is doing.
+            if (first) postFreshNoticeOnce()
         }
         if (sample.ts - lastPruneTs > 6 * 3_600_000L) {
             lastPruneTs = sample.ts
@@ -127,17 +136,53 @@ class MonitorService : Service() {
 
     private fun checkAlarm(sample: Sample) {
         val prefs = app.prefs
-        if (!prefs.alarmEnabled || sample.plugged == 0) return
-        if (sample.level < prefs.alarmThreshold) return
-        if (alarmFiredThisSession) return
         val minuteOfDay = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
-        if (prefs.quietEnabled && QuietHours.contains(minuteOfDay, prefs.quietStart, prefs.quietEnd)) return
-        alarmFiredThisSession = true
-        prefs.lastAlarmSessionTs = sample.ts
-        notifyAlarm(sample.level)
+        val action = AlarmPolicy.decide(
+            plugged = sample.plugged != 0,
+            level = sample.level,
+            threshold = prefs.alarmThreshold,
+            alarmEnabled = prefs.alarmEnabled,
+            quietEnabled = prefs.quietEnabled,
+            quietStart = prefs.quietStart,
+            quietEnd = prefs.quietEnd,
+            minuteOfDay = minuteOfDay,
+            firedThisSession = alarmFiredThisSession,
+            heldLevel = prefs.heldAlarmLevel,
+        )
+        when (action) {
+            AlarmAction.FIRE -> {
+                alarmFiredThisSession = true
+                prefs.lastAlarmSessionTs = sample.ts
+                notifyAlarm(level = sample.level, held = false, atTs = sample.ts)
+            }
+
+            AlarmAction.HOLD -> {
+                // Owed, not dropped: the moment it was armed is kept so the delivery can say so.
+                if (prefs.heldAlarmLevel == null) {
+                    prefs.heldAlarmLevel = sample.level
+                    prefs.heldAlarmTs = sample.ts
+                }
+            }
+
+            AlarmAction.DELIVER_HELD -> {
+                alarmFiredThisSession = true
+                prefs.lastAlarmSessionTs = sample.ts
+                prefs.heldAlarmLevel = null
+                prefs.heldAlarmTs = null
+                notifyAlarm(level = sample.level, held = true, atTs = sample.ts)
+            }
+
+            AlarmAction.DROP -> {
+                if (prefs.heldAlarmLevel != null && (!prefs.alarmEnabled || sample.plugged == 0)) {
+                    // Switched off, or unplugged before quiet hours ended: nothing left to ask for.
+                    prefs.heldAlarmLevel = null
+                    prefs.heldAlarmTs = null
+                }
+            }
+        }
     }
 
-    private fun notifyAlarm(level: Int) {
+    private fun notifyAlarm(level: Int, held: Boolean, atTs: Long) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -152,19 +197,63 @@ class MonitorService : Service() {
         // The Do Not Disturb channel only works once Android has granted Watt policy access; before
         // that the alarm would be silenced there, so the plain alarm channel is the honest choice.
         val channel = Channels.alarmChannel(PowerPolicy.hasDndAccess(this))
+        val body = if (held) {
+            AlarmCopy.heldBody(
+                threshold = app.prefs.alarmThreshold,
+                quietStart = Format.hourMinute(app.prefs.quietStart),
+                quietEnd = Format.hourMinute(app.prefs.quietEnd),
+            )
+        } else {
+            AlarmCopy.body(app.prefs.alarmThreshold)
+        }
         val notification = NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Battery at $level%")
-            .setContentText("Time to unplug, if you are charging to ${app.prefs.alarmThreshold}%.")
+            .setContentTitle(AlarmCopy.title(level))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setWhen(atTs)
+            .setShowWhen(true)
             .setContentIntent(open)
             .build()
         runCatching {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             manager.notify(ALARM_NOTIFICATION_ID, notification)
+        }
+    }
+
+    /** One notice, once, so a fresh install says what it is doing instead of staying silent. */
+    private fun postFreshNoticeOnce() {
+        val prefs = app.prefs
+        if (prefs.freshNoticePosted) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        prefs.freshNoticePosted = true
+        val open = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(this, Channels.OTHER)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(AlarmCopy.freshTitle())
+            .setContentText(AlarmCopy.freshBody())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(AlarmCopy.freshBody()))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .setContentIntent(open)
+            .build()
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            manager.notify(FRESH_NOTIFICATION_ID, notification)
         }
     }
 

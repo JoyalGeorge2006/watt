@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,15 +92,50 @@ fun WattRoot(app: WattApp) {
         }
     }
 
+    // Whether Watt can reach him at all: asked once, then shown as a row so a later system-level
+    // denial is never silent. Re-read on every resume, because it can change while Watt is closed.
+    fun notificationsAllowed(): Boolean =
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    var notificationsEnabled by remember { mutableStateOf(notificationsAllowed()) }
+
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) {
+        app.prefs.notificationsAsked = true
+        notificationsEnabled = notificationsAllowed()
+    }
 
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (!granted) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = notificationsAllowed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }
+    }
+
+    // The ask, on the Now page after the first sample, with the reason attached to it.
+    val enableNotifications: () -> Unit = {
+        val asked = app.prefs.notificationsAsked
+        val canAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!asked && canAsk) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings()
         }
     }
 
@@ -246,6 +282,8 @@ fun WattRoot(app: WattApp) {
                     )
 
                     settingsOpen -> SettingsScreen(
+                        notificationsEnabled = notificationsEnabled,
+                        onEnableNotifications = enableNotifications,
                         ui = ui,
                         onBack = { settingsOpen = false },
                         onAppearanceChange = { appearance ->
@@ -333,6 +371,8 @@ fun WattRoot(app: WattApp) {
                     else -> when (destination) {
                         WattDestination.NOW -> NowScreen(
                         onOpenDetail = { openDetail = it },
+                        notificationsEnabled = notificationsEnabled,
+                        onEnableNotifications = enableNotifications,
                             detail = openDetail.takeIf { it?.page == WattDestination.NOW },
                             onBack = { openDetail = null },
                             ui = ui,
