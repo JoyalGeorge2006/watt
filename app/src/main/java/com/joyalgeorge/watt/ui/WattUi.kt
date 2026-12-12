@@ -196,6 +196,7 @@ data class WattUi(
 
     val sampleCount: Int = 0,
     val firstSampleTs: Long? = null,
+    val lastSampleTs: Long? = null,
 
     /** Wear side of the Health page: scatter, efficiency, daily wear, advice, 100% warning. */
     val health: HealthReport = HealthReport(),

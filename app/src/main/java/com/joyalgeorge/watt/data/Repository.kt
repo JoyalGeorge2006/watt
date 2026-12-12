@@ -254,6 +254,7 @@ class Repository(
 
             sampleCount = samples.size,
             firstSampleTs = samples.firstOrNull()?.ts,
+            lastSampleTs = samples.lastOrNull()?.ts,
 
             health = health,
         )

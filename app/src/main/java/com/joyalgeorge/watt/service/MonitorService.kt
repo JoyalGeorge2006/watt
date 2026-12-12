@@ -27,6 +27,7 @@ import com.joyalgeorge.watt.domain.AlarmAction
 import com.joyalgeorge.watt.domain.AlarmCopy
 import com.joyalgeorge.watt.domain.AlarmPolicy
 import com.joyalgeorge.watt.domain.Format
+import com.joyalgeorge.watt.widget.WidgetRefresh
 
 /**
  * Records battery samples while the app is installed so every figure has a measurement behind it.
@@ -64,6 +65,7 @@ class MonitorService : Service() {
             lastPersistTs = lastStored?.ts ?: 0L
         }
         register()
+        WidgetRefresh.scheduleFallback(this)
         handler.post(tick)
     }
 
@@ -87,7 +89,14 @@ class MonitorService : Service() {
 
     private fun register() {
         val battery = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) = handleSample()
+            override fun onReceive(context: Context?, intent: Intent?) {
+                handleSample()
+                val action = intent?.action
+                if (action == Intent.ACTION_POWER_CONNECTED || action == Intent.ACTION_POWER_DISCONNECTED) {
+                    // Plug and unplug change what the widget says, so it is redrawn at once.
+                    pushWidget(force = true)
+                }
+            }
         }
         val screen = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) = handleSample()
@@ -121,6 +130,7 @@ class MonitorService : Service() {
             thread { runCatching { app.db.insert(sample) } }
             // The one time Watt has nothing measured to show, it says what it is doing.
             if (first) postFreshNoticeOnce()
+            pushWidget(force = false)
         }
         if (sample.ts - lastPruneTs > 6 * 3_600_000L) {
             lastPruneTs = sample.ts
@@ -132,6 +142,11 @@ class MonitorService : Service() {
             }
         }
         checkAlarm(sample)
+    }
+
+    /** Redraw the widget from the sample that was just stored; throttled unless forced. */
+    private fun pushWidget(force: Boolean) {
+        thread { kotlinx.coroutines.runBlocking { WidgetRefresh.push(this@MonitorService, force) } }
     }
 
     private fun checkAlarm(sample: Sample) {
