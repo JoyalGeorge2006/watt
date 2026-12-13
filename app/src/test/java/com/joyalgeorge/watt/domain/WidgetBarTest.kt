@@ -66,6 +66,7 @@ class WidgetBarTest {
             size = WidgetSize.SMALL,
             level = 100,
             pluggedLabel = "discharging",
+            charging = false,
             timeLeftMin = 995.0,
             minutesToFull = null,
             drainOverall = null,

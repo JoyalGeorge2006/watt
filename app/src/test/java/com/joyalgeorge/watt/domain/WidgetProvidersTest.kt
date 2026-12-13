@@ -54,6 +54,17 @@ class WidgetProvidersTest {
     }
 
     @Test
+    fun `no provider ships a static preview layout`() {
+        // A previewLayout is a placeholder the picker draws instead of the widget: with the library's
+        // loading layout the picker showed a spinner that never resolved.
+        for ((name, _) in sizes) {
+            val xml = File(xmlDir, "watt_widget_$name.xml").readText()
+            assertTrue("$name has a static preview", !xml.contains("previewLayout"))
+            assertTrue("$name loading layout", !xml.contains("glance_default_loading_layout"))
+        }
+    }
+
+    @Test
     fun `the throttle lets the first push through and holds the next within a minute`() {
         val now = 1_000_000L
         assertTrue(com.joyalgeorge.watt.widget.WidgetRefresh.shouldPush(now, 0L, force = false))

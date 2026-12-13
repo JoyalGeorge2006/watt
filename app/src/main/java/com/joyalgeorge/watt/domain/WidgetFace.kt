@@ -26,6 +26,17 @@ data class WidgetFace(
 
 object WidgetFaces {
 
+    /**
+     * The headline, rounded so every size of the widget says the same thing. The estimate moves by
+     * the minute between reads, so an unrounded figure showed "16 hr" on one size and "15 hr 59 min"
+     * on another. Past an hour the face speaks in whole hours, which stays put as the estimate drifts.
+     */
+    fun headline(minutes: Double?): String? {
+        if (minutes == null || !minutes.isFinite()) return null
+        val rounded = if (minutes >= 60) (kotlin.math.floor(minutes / 60.0) * 60) else minutes
+        return Format.duration(rounded)
+    }
+
     /** A figure older than this is no longer live: it says when it was read. */
     const val FRESH_MS = 15L * 60_000L
 
@@ -36,13 +47,14 @@ object WidgetFaces {
         size: WidgetSize,
         level: Int?,
         pluggedLabel: String?,
+        charging: Boolean,
         timeLeftMin: Double?,
         minutesToFull: Double?,
         drainOverall: Double?,
         lastSampleTs: Long?,
         now: Long,
     ): WidgetFace {
-        val headline = Format.duration(timeLeftMin)
+        val headline = headline(timeLeftMin)
         val age = if (lastSampleTs == null) null else now - lastSampleTs
         val staleness = when {
             level == null || lastSampleTs == null -> WidgetStaleness.NOTHING
@@ -79,7 +91,8 @@ object WidgetFaces {
         val secondaryLabel: String?
         val secondaryValue: String?
         if (size == WidgetSize.SQUARE) {
-            val toFull = Format.duration(minutesToFull)
+            // Time to full only while charging: beside "discharging" it reads as a contradiction.
+            val toFull = if (charging) Format.duration(minutesToFull) else null
             val drain = Format.rate(drainOverall)?.let { "$it %/h" }
             if (toFull != null) {
                 secondaryLabel = "to full"

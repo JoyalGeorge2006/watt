@@ -50,6 +50,7 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
             size = size,
             level = data.level,
             pluggedLabel = data.pluggedLabel,
+            charging = data.charging,
             timeLeftMin = data.timeLeftMin,
             minutesToFull = data.minutesToFull,
             drainOverall = data.drainOverall,

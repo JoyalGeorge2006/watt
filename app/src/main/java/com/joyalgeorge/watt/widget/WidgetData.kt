@@ -7,6 +7,7 @@ import com.joyalgeorge.watt.WattApp
 data class WidgetData(
     val level: Int?,
     val pluggedLabel: String?,
+    val charging: Boolean,
     val timeLeftMin: Double?,
     val minutesToFull: Double?,
     val drainOverall: Double?,
@@ -25,6 +26,7 @@ data class WidgetData(
                 return WidgetData(
                     level = full.level,
                     pluggedLabel = full.pluggedLabel,
+                    charging = full.charging,
                     timeLeftMin = full.timeLeftMin,
                     minutesToFull = full.minutesToFull,
                     drainOverall = full.drainOverall,
@@ -34,6 +36,7 @@ data class WidgetData(
             val sample = runCatching { app.db.lastSample() }.getOrNull()
             return WidgetData(
                 level = sample?.level,
+                charging = sample != null && sample.plugged != 0,
                 pluggedLabel = when {
                     sample == null -> null
                     sample.plugged != 0 -> "charging"
