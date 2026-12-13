@@ -20,6 +20,16 @@ data class WidgetFace(
     val secondaryValue: String? = null,
     /** "100% left", for the sizes that show the level beside the title rather than under it. */
     val levelLabel: String? = null,
+    /** The figure alone, "12", set on the widget's hero line. */
+    val heroValue: String? = null,
+    /** The unit alone, "hr", set beside the figure on the same baseline. */
+    val heroUnit: String? = null,
+    /** "DISCHARGING", "CHARGING", "AS OF 9:14": the tracked mark in the widget's corner. */
+    val stateMark: String? = null,
+    /** The one secondary measurement the 2-row widget carries on its bottom edge. */
+    val mark: String? = null,
+    /** The level over the last hour, oldest first, for the wide 2-row size's sparkline. */
+    val history: List<Int> = emptyList(),
 ) {
     val measured: Boolean get() = headline != null
 }
@@ -53,6 +63,8 @@ object WidgetFaces {
         drainOverall: Double?,
         lastSampleTs: Long?,
         now: Long,
+        levelAnHourAgo: Int? = null,
+        history: List<Int> = emptyList(),
     ): WidgetFace {
         val headline = headline(timeLeftMin)
         val age = if (lastSampleTs == null) null else now - lastSampleTs
@@ -71,6 +83,9 @@ object WidgetFaces {
                 state = "Waiting for one full discharge",
                 fraction = null,
                 staleness = WidgetStaleness.NOTHING,
+                heroValue = "No reading",
+                heroUnit = null,
+                stateMark = "Waiting",
             )
         }
 
@@ -106,6 +121,31 @@ object WidgetFaces {
             secondaryValue = null
         }
 
+        // The hero is the figure and its unit, split so the widget can set the unit smaller on the
+        // same baseline. "12 hr" becomes "12" and "hr"; "45 min" becomes "45" and "min".
+        val heroValue = headline.substringBeforeLast(' ')
+        val heroUnit = if (headline.contains(' ')) headline.substringAfterLast(' ') else null
+
+        val stateMark = when (staleness) {
+            WidgetStaleness.NOT_UPDATING -> "Not updating"
+            WidgetStaleness.AS_OF -> "as of ${Format.clock(lastSampleTs ?: now)}"
+            else -> if (charging) "Charging" else "Discharging"
+        }
+
+        // The rate explains the hero: time left is the level divided by it. A rate on its own is a
+        // claim nobody can check, so it carries the reading it was measured from. While charging
+        // the honest secondary is time to full, not a drain that is not happening.
+        val mark = when {
+            charging ->
+                Format.duration(minutesToFull)?.let { "to full $it" } ?: "to full not measured"
+
+            Format.rate(drainOverall) == null -> "no rate measured"
+
+            levelAnHourAgo != null -> "${Format.rate(drainOverall)}%/h · $levelAnHourAgo% 1h ago"
+
+            else -> "${Format.rate(drainOverall)}%/h · no 1h reading"
+        }
+
         return WidgetFace(
             headline = headline,
             state = state,
@@ -114,6 +154,11 @@ object WidgetFaces {
             secondaryLabel = secondaryLabel,
             secondaryValue = secondaryValue,
             levelLabel = level?.let { "$it% left" },
+            heroValue = heroValue,
+            heroUnit = heroUnit,
+            stateMark = stateMark,
+            mark = mark,
+            history = history,
         )
     }
 }

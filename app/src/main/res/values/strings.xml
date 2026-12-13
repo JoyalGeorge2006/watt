@@ -20,8 +20,8 @@
     <string name="widget_label_4x1">Watt time left, wide (4x1)</string>
     <string name="widget_label_4x2">Watt time left, large (4x2)</string>
     <string name="widget_label_2x2">Watt time left, square (2x2)</string>
-    <string name="widget_description_2x1">Time left and the level, in two cells.</string>
-    <string name="widget_description_4x1">Time left, the level and the charge bar, in one row.</string>
-    <string name="widget_description_4x2">Time left with the charge bar, in four by two cells.</string>
-    <string name="widget_description_2x2">Time left plus time to full or the drain rate.</string>
+    <string name="widget_description_2x1">Time left, with the level as ten steps.</string>
+    <string name="widget_description_4x1">Time left, the state and the level.</string>
+    <string name="widget_description_4x2">Time left, the level over the last hour, and the drain rate with the reading it came from.</string>
+    <string name="widget_description_2x2">Time left, the drain rate with the reading it came from, and the level.</string>
 </resources>

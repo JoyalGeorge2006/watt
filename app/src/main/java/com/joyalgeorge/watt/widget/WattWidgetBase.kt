@@ -2,12 +2,12 @@ package com.joyalgeorge.watt.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -23,27 +23,31 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.joyalgeorge.watt.MainActivity
-import com.joyalgeorge.watt.domain.WidgetBar
 import com.joyalgeorge.watt.domain.WidgetFace
 import com.joyalgeorge.watt.domain.WidgetFaces
 import com.joyalgeorge.watt.domain.WidgetSize
 
 /**
- * Watt's widget faces, in the Material 3 Expressive treatment he approved: type carries the face,
- * tonal containers separate the zones, corners are generous, and the level is a thick filled block
- * rather than a hairline.
+ * Watt's widget, built from the expressive system rather than a layout per size.
  *
- * One class per size, because each size is composed for its own proportions rather than stretched
- * from another. Colours come from the wallpaper on Android 12 and up.
+ * One composition: a block with an extra-large corner, the figure and its unit set on one baseline
+ * as the only large object, a tracked mark for the state, the rate with the reading it was measured
+ * from, and the level as ten pills on the trailing edge. The wide 2-row size earns its width with
+ * the level over the last hour on a fixed 0 to 100 scale. Every dimension comes from [WidgetTokens]
+ * or from a rule there applied to the measured box, so no size can drift from another.
+ *
+ * A home-screen widget cannot animate, so nothing here relies on motion: the expression is carried
+ * by shape, weight, colour role and composition alone.
  */
 abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() {
 
@@ -61,326 +65,233 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
             drainOverall = data.drainOverall,
             lastSampleTs = data.lastSampleTs,
             now = System.currentTimeMillis(),
+            levelAnHourAgo = data.levelAnHourAgo,
+            history = data.history,
         )
-        val colors = WidgetColors.forContext(context)
+        val palette = WidgetColors.palette(context)
+        val theme = WidgetColors.forContext(context)
         provideContent {
-            GlanceTheme(colors = colors) {
-                Box(modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>())) {
-                    when (size) {
-                        WidgetSize.SMALL -> GlanceSmall(face)
-                        WidgetSize.WIDE -> GlanceWide(face)
-                        WidgetSize.SQUARE -> GlanceSquare(face)
-                        WidgetSize.LARGE -> GlanceLarge(face)
+            GlanceTheme(colors = theme) {
+                Box(
+                    modifier = GlanceModifier.fillMaxSize()
+                        .clickable(actionStartActivity<MainActivity>()),
+                ) {
+                    Block(face, palette)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Block(face: WidgetFace, palette: WidgetColors.Palette) {
+        val box = LocalSize.current
+        val widthDp = box.width.value.toInt()
+        val heightDp = box.height.value.toInt()
+        val tall = WidgetTokens.isTall(heightDp)
+        val pad = WidgetTokens.paddingDp(heightDp)
+        val content = WidgetTokens.contentHeightDp(heightDp)
+        val pillHeight = WidgetTokens.pillHeightDp(content)
+        val gap = WidgetTokens.tallyGapDp(content)
+        val sparkline = WidgetTokens.showsSparkline(widthDp, heightDp)
+        // Nothing measured is a sentence, not a figure, so it takes the smallest rung rather than
+        // overflowing the block at display size.
+        val rung = if (face.heroUnit == null) {
+            WidgetTokens.LADDER.last()
+        } else {
+            WidgetTokens.heroRung(content, tall, sparkline)
+        }
+
+        // The state mark rides the trailing edge beside the level on the 1-row class, and above the
+        // figure on the tall class. On the narrowest size it does not fit and is dropped: the level
+        // and the figure are the two facts that size can hold.
+        val inlineState = !tall && face.stateMark != null && WidgetTokens.fitsInline(
+            contentWidthDp = widthDp - 2 * pad,
+            heroSp = rung.sizeSp,
+            valueChars = (face.heroValue ?: "").length,
+            unitChars = (face.heroUnit ?: "").length,
+            stateChars = face.stateMark!!.length,
+        )
+
+        Row(
+            modifier = GlanceModifier.fillMaxSize()
+                .background(palette.block)
+                .cornerRadius(WidgetTokens.BLOCK_CORNER_DP.dp)
+                .padding(horizontal = pad.dp, vertical = pad.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (tall) {
+                    Mark(face.stateMark, palette.stateMark, WidgetTokens.STATE_SIZE_SP, tracked = true)
+                    Spacer(GlanceModifier.defaultWeight())
+                    Hero(face, rung, palette.on)
+                    Spacer(GlanceModifier.defaultWeight())
+                    if (sparkline) {
+                        Sparkline(face.history, palette)
+                        Spacer(GlanceModifier.height(WidgetTokens.SPACE_1_DP.dp))
                     }
+                    Mark(face.mark, palette.rateMark, WidgetTokens.RATE_SIZE_SP, tracked = false)
+                } else {
+                    Spacer(GlanceModifier.defaultWeight())
+                    Hero(face, rung, palette.on)
+                    Spacer(GlanceModifier.defaultWeight())
                 }
             }
+            Spacer(GlanceModifier.width(WidgetTokens.SPACE_4_DP.dp))
+            if (inlineState) {
+                Mark(face.stateMark, palette.stateMark, WidgetTokens.STATE_SIZE_SP, tracked = true)
+                Spacer(GlanceModifier.width(WidgetTokens.SPACE_4_DP.dp))
+            }
+            Tally(face.fraction, pillHeight, gap, palette)
         }
     }
 
-    // ---------------------------------------------------------------- 2x1: the glance
-
+    /** The figure and its unit on one baseline: the only large object in the composition. */
     @Composable
-    private fun GlanceSmall(face: WidgetFace) {
-        val c = GlanceTheme.colors
-        val box = LocalSize.current
-        Column(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(c.primaryContainer)
-                .cornerRadius(28.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "TIME LEFT",
-                    style = TextStyle(color = c.onPrimaryContainer, fontSize = 10.sp),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                face.levelLabel?.let {
-                    Text(
-                        text = it,
-                        style = TextStyle(
-                            color = c.onPrimaryContainer,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                }
-            }
-            Spacer(GlanceModifier.height(1.dp))
-            if (face.headline == null) {
-                Text(
-                    text = "Not measured",
-                    style = TextStyle(color = c.onPrimaryContainer, fontSize = 17.sp, fontWeight = FontWeight.Medium),
-                )
-            } else {
-                Text(
-                    text = face.headline,
-                    style = TextStyle(color = c.onPrimaryContainer, fontSize = 26.sp, fontWeight = FontWeight.Bold),
-                )
-            }
-            Spacer(GlanceModifier.defaultWeight())
-            ThickTrack(
-                fraction = face.fraction,
-                total = (box.width - 24.dp).coerceAtLeast(20.dp),
-                height = 6.dp,
-                track = c.primary,
-                fill = c.onPrimaryContainer,
-            )
+    private fun Hero(face: WidgetFace, rung: WidgetTokens.Rung, on: ColorProvider) {
+        val density = LocalContext.current.resources.displayMetrics.density
+        val value = face.heroValue ?: "—"
+        val unit = face.heroUnit
+        // A widget lays text out in boxes whose bottoms are the font's descent, so a small unit
+        // bottom-aligned with a large figure rides high. This puts its baseline back on the figure's.
+        val correction = if (unit == null) 0 else {
+            WidgetTokens.baselineCorrectionDp(rung.sizeSp, WidgetTokens.UNIT_SIZE_SP, density)
         }
-    }
-
-    // ---------------------------------------------------------------- 4x1: the status row
-
-    @Composable
-    private fun GlanceWide(face: WidgetFace) {
-        val c = GlanceTheme.colors
-        val box = LocalSize.current
-        val gap = 6.dp
-        val left = ((box.width - gap) * 0.66f).coerceAtLeast(60.dp)
-        val right = (box.width - gap - left).coerceAtLeast(40.dp)
-        Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(
-                modifier = GlanceModifier
-                    .width(left)
-                    .fillMaxHeight()
-                    .background(c.primaryContainer)
-                    .cornerRadius(28.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Text(text = "TIME LEFT", style = TextStyle(color = c.onPrimaryContainer, fontSize = 10.sp))
-                Spacer(GlanceModifier.height(1.dp))
-                Text(
-                    text = face.headline ?: "Not measured",
-                    style = TextStyle(
-                        color = c.onPrimaryContainer,
-                        fontSize = if (face.headline == null) 17.sp else 32.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-            }
-            Spacer(GlanceModifier.width(gap))
-            Column(
-                modifier = GlanceModifier
-                    .width(right)
-                    .fillMaxHeight()
-                    .background(c.secondaryContainer)
-                    .cornerRadius(28.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Text(text = "LEVEL", style = TextStyle(color = c.onSecondaryContainer, fontSize = 10.sp))
-                Spacer(GlanceModifier.height(1.dp))
-                Text(
-                    text = face.levelLabel?.removeSuffix(" left") ?: "—",
-                    style = TextStyle(
-                        color = c.onSecondaryContainer,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Spacer(GlanceModifier.defaultWeight())
-                ThickTrack(
-                    fraction = face.fraction,
-                    total = (right - 28.dp).coerceAtLeast(20.dp),
-                    height = 6.dp,
-                    track = c.outline,
-                    fill = c.primary,
-                )
-            }
-        }
-    }
-
-    // ---------------------------------------------------------------- 2x2: the pocket panel
-
-    @Composable
-    private fun GlanceSquare(face: WidgetFace) {
-        val c = GlanceTheme.colors
-        val box = LocalSize.current
-        Column(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(c.background)
-                .cornerRadius(28.dp)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "TIME LEFT",
-                    style = TextStyle(color = c.onSurfaceVariant, fontSize = 10.sp),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                face.levelLabel?.let {
-                    Text(
-                        text = it,
-                        style = TextStyle(color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    )
-                }
-            }
-            Spacer(GlanceModifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = face.headline ?: "Not measured",
-                style = TextStyle(
-                    color = c.onSurface,
-                    fontSize = if (face.headline == null) 19.sp else 40.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
+                text = value,
+                style = TextStyle(color = on, fontSize = rung.sizeSp.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
             )
-            Spacer(GlanceModifier.defaultWeight())
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(c.primaryContainer)
-                    .cornerRadius(20.dp)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
+            if (unit != null) {
+                Spacer(GlanceModifier.width(WidgetTokens.SPACE_1_DP.dp))
                 Text(
-                    text = face.secondaryValue?.let { "${face.secondaryLabel ?: ""} $it" }
-                        ?: face.state
-                        ?: "no rate measured",
-                    style = TextStyle(color = c.onPrimaryContainer, fontSize = 11.sp),
-                )
-                Spacer(GlanceModifier.height(8.dp))
-                ThickTrack(
-                    fraction = face.fraction,
-                    total = (box.width - 56.dp).coerceAtLeast(20.dp),
-                    height = 14.dp,
-                    track = c.onPrimaryContainer,
-                    fill = c.primary,
-                )
-            }
-        }
-    }
-
-    // ---------------------------------------------------------------- 4x2: the composed one
-
-    @Composable
-    private fun GlanceLarge(face: WidgetFace) {
-        val c = GlanceTheme.colors
-        val box = LocalSize.current
-        val gap = 6.dp
-        val left = ((box.width - gap) * 0.58f).coerceAtLeast(80.dp)
-        val right = (box.width - gap - left).coerceAtLeast(60.dp)
-        Row(modifier = GlanceModifier.fillMaxSize()) {
-            Column(
-                modifier = GlanceModifier
-                    .width(left)
-                    .fillMaxHeight()
-                    .background(c.background)
-                    .cornerRadius(28.dp)
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-            ) {
-                Text(text = "TIME LEFT", style = TextStyle(color = c.onSurfaceVariant, fontSize = 11.sp))
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    text = face.headline ?: "Not measured",
+                    text = unit,
+                    modifier = GlanceModifier.padding(bottom = correction.dp),
                     style = TextStyle(
-                        color = c.onSurface,
-                        fontSize = if (face.headline == null) 21.sp else 52.sp,
+                        color = on,
+                        fontSize = WidgetTokens.UNIT_SIZE_SP.sp,
                         fontWeight = FontWeight.Bold,
                     ),
+                    maxLines = 1,
                 )
-                face.state?.let {
-                    Spacer(GlanceModifier.height(4.dp))
-                    Text(text = it, style = TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp))
-                }
-                Spacer(GlanceModifier.defaultWeight())
-                Text(
-                    text = face.secondaryValue?.let { "${face.secondaryLabel ?: ""} $it" } ?: "",
-                    style = TextStyle(color = c.onSurfaceVariant, fontSize = 11.sp),
-                )
-            }
-            Spacer(GlanceModifier.width(gap))
-            Column(
-                modifier = GlanceModifier
-                    .width(right)
-                    .fillMaxHeight()
-                    .background(c.primaryContainer)
-                    .cornerRadius(28.dp)
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-            ) {
-                Text(text = "LEVEL", style = TextStyle(color = c.onPrimaryContainer, fontSize = 11.sp))
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    text = face.levelLabel?.removeSuffix(" left") ?: "—",
-                    style = TextStyle(
-                        color = c.onPrimaryContainer,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Spacer(GlanceModifier.defaultWeight())
-                LevelGauge(fraction = face.fraction, track = c.onPrimaryContainer, fill = c.primary)
             }
         }
     }
 
-    // ---------------------------------------------------------------- pieces
-
-    /** A thick rounded track with the level filled from the left, never a hairline. */
+    /**
+     * A small mark: the state above the figure, or the rate below it.
+     *
+     * Glance's TextStyle has no letter spacing, so the emphasized tracking on the state is emulated
+     * with thin spaces between the characters, and the mark carries its own content description so
+     * a screen reader gets the sentence rather than the spaced letters. The rate is a measurement,
+     * not a label, so it is set plain: spaced digits read as a broken number.
+     */
     @Composable
-    private fun ThickTrack(
-        fraction: Float?,
-        total: androidx.compose.ui.unit.Dp,
-        height: androidx.compose.ui.unit.Dp,
-        track: ColorProvider,
-        fill: ColorProvider,
-    ) {
-        val widths = WidgetBar.widths(fraction, total.value)
-        Row(modifier = GlanceModifier.fillMaxWidth().height(height)) {
-            if (widths.first > 0f) {
-                Box(
-                    modifier = GlanceModifier
-                        .width(widths.first.dp)
-                        .height(height)
-                        .background(fill)
-                        .cornerRadius(height / 2),
-                ) {}
-            }
-            if (widths.second > 0f) {
-                Box(
-                    modifier = GlanceModifier
-                        .width(widths.second.dp)
-                        .height(height)
-                        .background(track)
-                        .cornerRadius(height / 2),
-                ) {}
-            }
+    private fun Mark(text: String?, colour: ColorProvider, sizeSp: Float, tracked: Boolean) {
+        if (text.isNullOrBlank()) return
+        val shown = if (tracked) {
+            text.uppercase().toCharArray().joinToString("\u2009")
+        } else {
+            text
         }
+        Text(
+            text = shown,
+            modifier = GlanceModifier.semantics { contentDescription = text },
+            style = TextStyle(
+                color = colour,
+                fontSize = sizeSp.sp,
+                fontWeight = if (tracked) FontWeight.Bold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+        )
     }
 
-    /** The level as a vertical gauge filled from the bottom, the way the 4x2 mockup draws it. */
+    /**
+     * The level over the last hour, on a fixed 0 to 100 scale. Twelve bars, so a two-point wobble
+     * stays a two-point wobble instead of being stretched into a cliff. With no hour of history it
+     * says so rather than drawing a flat line.
+     */
     @Composable
-    private fun LevelGauge(fraction: Float?, track: ColorProvider, fill: ColorProvider) {
-        val level = (fraction ?: 0f).coerceIn(0f, 1f)
-        Box(
-            modifier = GlanceModifier
-                .width(20.dp)
-                .height(60.dp)
-                .background(track)
-                .cornerRadius(10.dp),
-            contentAlignment = Alignment.BottomStart,
+    private fun Sparkline(history: List<Int>, palette: WidgetColors.Palette) {
+        if (history.size < 2) {
+            Text(
+                text = "no 1h history",
+                style = TextStyle(
+                    color = palette.rateMark,
+                    fontSize = WidgetTokens.RATE_SIZE_SP.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+            return
+        }
+        val heights = WidgetTokens.sparkHeights(history)
+        Row(
+            modifier = GlanceModifier.height(WidgetTokens.SPARK_HEIGHT_DP.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            if (level > 0f) {
+            heights.forEachIndexed { index, heightDp ->
                 Box(
                     modifier = GlanceModifier
-                        .width(20.dp)
-                        .height((60f * level).dp)
-                        .background(fill)
-                        .cornerRadius(10.dp),
+                        .width(WidgetTokens.SPARK_BAR_WIDTH_DP.dp)
+                        .height(heightDp.dp)
+                        .background(palette.accent)
+                        .cornerRadius(WidgetTokens.PILL_CORNER_DP.dp),
                 ) {}
+                if (index < heights.size - 1) {
+                    Spacer(GlanceModifier.width(WidgetTokens.SPARK_GAP_DP.dp))
+                }
+            }
+        }
+    }
+
+    /**
+     * The level as ten pills on the trailing edge, filled from the bottom. Same width and same
+     * height for every pill: an unfilled pill is the same shape unfilled, never a smaller one, and
+     * ten deciles at every size so the same charge draws the same picture wherever it appears.
+     */
+    @Composable
+    private fun Tally(
+        fraction: Float?,
+        pillHeightDp: Int,
+        gapDp: Int,
+        palette: WidgetColors.Palette,
+    ) {
+        val count = WidgetTokens.pillCount()
+        val filled = WidgetTokens.filledPills(fraction)
+        Column(
+            modifier = GlanceModifier.width(WidgetTokens.TALLY_WIDTH_DP.dp).fillMaxHeight(),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            repeat(count) { index ->
+                // index 0 is the top pill, so the filled ones are the last `filled`.
+                val on = index >= count - filled
+                Box(
+                    modifier = GlanceModifier
+                        .width(WidgetTokens.TALLY_WIDTH_DP.dp)
+                        .height(pillHeightDp.dp)
+                        .background(if (on) palette.accent else palette.emptyPill)
+                        .cornerRadius(WidgetTokens.PILL_CORNER_DP.dp),
+                ) {}
+                if (index < count - 1) {
+                    Spacer(GlanceModifier.height(gapDp.dp))
+                }
             }
         }
     }
 }
 
-/** 2x1: the estimate and the level. */
+/** 2x1: the figure and the level. */
 class WattWidgetSmall : WattWidgetBase(WidgetSize.SMALL)
 
-/** 4x1: the estimate, the level and the track. */
+/** 4x1: the figure, the state and the level. */
 class WattWidgetWide : WattWidgetBase(WidgetSize.WIDE)
 
-/** 4x2: the composed face. */
+/** 4x2: the figure, the state, the level over the last hour and the rate with its reading. */
 class WattWidgetLarge : WattWidgetBase(WidgetSize.LARGE)
 
-/** 2x2: the estimate plus the drain rate. */
+/** 2x2: the figure, the state, the rate with its reading and the level. */
 class WattWidgetSquare : WattWidgetBase(WidgetSize.SQUARE)
