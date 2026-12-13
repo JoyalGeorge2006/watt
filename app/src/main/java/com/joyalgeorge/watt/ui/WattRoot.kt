@@ -143,6 +143,11 @@ fun WattRoot(app: WattApp) {
         if (!app.prefs.tutorialSeen) tutorialOpen = true
     }
 
+    // Opening the app is the one moment the widget is certain to be out of date.
+    LaunchedEffect(Unit) {
+        com.joyalgeorge.watt.widget.WidgetRefresh.push(context, force = true)
+    }
+
     // The preview reads the same snapshot the service drew, and never an older one.
     LaunchedEffect(overlayConfigOpen) {
         while (overlayConfigOpen) {

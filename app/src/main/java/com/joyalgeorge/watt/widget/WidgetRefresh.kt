@@ -2,6 +2,7 @@ package com.joyalgeorge.watt.widget
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.launch
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -26,11 +27,29 @@ object WidgetRefresh {
     fun shouldPush(now: Long, lastPushAt: Long, force: Boolean): Boolean =
         force || now - lastPushAt >= MIN_INTERVAL_MS
 
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+
+    private fun widgets() = listOf(
+        WattWidgetSmall(),
+        WattWidgetWide(),
+        WattWidgetLarge(),
+        WattWidgetSquare(),
+    )
+
     suspend fun push(context: Context, force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!shouldPush(now, lastPush, force)) return
-        lastPush = now
-        runCatching { WattWidget().updateAll(context) }
+        // Only a redraw that actually happened may use up the throttle window.
+        val ok = runCatching { widgets().forEach { it.updateAll(context) } }.isSuccess
+        if (ok) lastPush = now
+    }
+
+    /** Called when a widget is added: schedule the fallback and draw it at once. */
+    fun onWidgetAdded(context: Context) {
+        scheduleFallback(context)
+        scope.launch { push(context, force = true) }
     }
 
     /** A half-hourly redraw, so a widget with a dead service still catches up. */

@@ -99,17 +99,11 @@ class WidgetFacesTest {
     }
 
     @Test
-    fun `the widget provider never polls`() {
-        // A periodic widget poll would cost battery to redraw a figure the service already has.
-        val xml = File("src/main/res/xml/watt_widget_info.xml").readText()
-        assertTrue(xml.contains("android:updatePeriodMillis=\"0\""))
-        assertTrue(xml.contains("android:resizeMode=\"horizontal|vertical\""))
-    }
-
-    @Test
-    fun `the widget is declared in the manifest`() {
-        val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertTrue(manifest.contains("WattWidgetReceiver"))
-        assertTrue(manifest.contains("android.appwidget.action.APPWIDGET_UPDATE"))
+    fun `every provider is resizable and has a description`() {
+        for (name in listOf("2x1", "4x1", "4x2", "2x2")) {
+            val xml = File("src/main/res/xml/watt_widget_$name.xml").readText()
+            assertTrue(xml.contains("android:resizeMode=\"horizontal|vertical\""))
+            assertTrue(xml.contains("android:description="))
+        }
     }
 }

@@ -71,15 +71,51 @@
         </provider>
 
         <receiver
-            android:name=".widget.WattWidgetReceiver"
+            android:name=".widget.WattWidgetSmallReceiver"
             android:exported="true"
-            android:label="@string/widget_label">
+            android:label="@string/widget_label_2x1">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/watt_widget_info" />
+                android:resource="@xml/watt_widget_2x1" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WattWidgetWideReceiver"
+            android:exported="true"
+            android:label="@string/widget_label_4x1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/watt_widget_4x1" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WattWidgetLargeReceiver"
+            android:exported="true"
+            android:label="@string/widget_label_4x2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/watt_widget_4x2" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WattWidgetSquareReceiver"
+            android:exported="true"
+            android:label="@string/widget_label_2x2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/watt_widget_2x2" />
         </receiver>
     </application>
 

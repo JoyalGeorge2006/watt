@@ -18,6 +18,8 @@ data class WidgetFace(
     val staleness: WidgetStaleness,
     val secondaryLabel: String? = null,
     val secondaryValue: String? = null,
+    /** "100% left", for the sizes that show the level beside the title rather than under it. */
+    val levelLabel: String? = null,
 ) {
     val measured: Boolean get() = headline != null
 }
@@ -98,6 +100,7 @@ object WidgetFaces {
             staleness = staleness,
             secondaryLabel = secondaryLabel,
             secondaryValue = secondaryValue,
+            levelLabel = level?.let { "$it% left" },
         )
     }
 }
