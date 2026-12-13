@@ -92,13 +92,14 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
         val content = WidgetTokens.contentHeightDp(heightDp)
         val pillHeight = WidgetTokens.pillHeightDp(content)
         val gap = WidgetTokens.tallyGapDp(content)
-        val sparkline = WidgetTokens.showsSparkline(widthDp, heightDp)
+        val range = WidgetTokens.showsRange(widthDp, heightDp)
+        val tally = WidgetTokens.showsTally(heightDp)
         // Nothing measured is a sentence, not a figure, so it takes the smallest rung rather than
         // overflowing the block at display size.
         val rung = if (face.heroUnit == null) {
             WidgetTokens.LADDER.last()
         } else {
-            WidgetTokens.heroRung(content, tall, sparkline)
+            WidgetTokens.heroRung(content, tall, range)
         }
 
         // The state mark rides the trailing edge beside the level on the 1-row class, and above the
@@ -109,7 +110,7 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
             heroSp = rung.sizeSp,
             valueChars = (face.heroValue ?: "").length,
             unitChars = (face.heroUnit ?: "").length,
-            stateChars = face.stateMark!!.length,
+            stateChars = (face.mark ?: "").length.coerceAtLeast(face.stateMark!!.length),
         )
 
         Row(
@@ -128,8 +129,8 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
                     Spacer(GlanceModifier.defaultWeight())
                     Hero(face, rung, palette.on)
                     Spacer(GlanceModifier.defaultWeight())
-                    if (sparkline) {
-                        Sparkline(face.history, palette)
+                    if (range) {
+                        RangeStrip(face.history, palette)
                         Spacer(GlanceModifier.height(WidgetTokens.SPACE_1_DP.dp))
                     }
                     Mark(face.mark, palette.rateMark, WidgetTokens.RATE_SIZE_SP, tracked = false)
@@ -139,12 +140,17 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
                     Spacer(GlanceModifier.defaultWeight())
                 }
             }
-            Spacer(GlanceModifier.width(WidgetTokens.SPACE_4_DP.dp))
             if (inlineState) {
-                Mark(face.stateMark, palette.stateMark, WidgetTokens.STATE_SIZE_SP, tracked = true)
                 Spacer(GlanceModifier.width(WidgetTokens.SPACE_4_DP.dp))
+                Column(verticalAlignment = Alignment.CenterVertically) {
+                    Mark(face.stateMark, palette.stateMark, WidgetTokens.STATE_SIZE_SP, tracked = true)
+                    Mark(face.mark, palette.rateMark, WidgetTokens.RATE_SIZE_SP, tracked = false)
+                }
             }
-            Tally(face.fraction, pillHeight, gap, palette)
+            if (tally) {
+                Spacer(GlanceModifier.width(WidgetTokens.SPACE_4_DP.dp))
+                Tally(face.fraction, pillHeight, gap, palette)
+            }
         }
     }
 
@@ -210,13 +216,17 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
     }
 
     /**
-     * The level over the last hour, on a fixed 0 to 100 scale. Twelve bars, so a two-point wobble
-     * stays a two-point wobble instead of being stretched into a cliff. With no hour of history it
-     * says so rather than drawing a flat line.
+     * The level over the last hour, as the span it actually covered on a fixed 0 to 100 scale.
+     *
+     * Not one bar per reading: an ordinary hour of drain is a handful of points, so every bar comes
+     * out the same height and the element reads as broken. A short accent run near the top of the
+     * scale says the truth at a glance: it moved a little, and it is still high. With no hour of
+     * history it says so rather than drawing a flat line.
      */
     @Composable
-    private fun Sparkline(history: List<Int>, palette: WidgetColors.Palette) {
-        if (history.size < 2) {
+    private fun RangeStrip(history: List<Int>, palette: WidgetColors.Palette) {
+        val segments = WidgetTokens.rangeSegments(history)
+        if (segments.isEmpty()) {
             Text(
                 text = "no 1h history",
                 style = TextStyle(
@@ -228,21 +238,20 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
             )
             return
         }
-        val heights = WidgetTokens.sparkHeights(history)
         Row(
-            modifier = GlanceModifier.height(WidgetTokens.SPARK_HEIGHT_DP.dp),
-            verticalAlignment = Alignment.Bottom,
+            modifier = GlanceModifier.height(WidgetTokens.RANGE_HEIGHT_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            heights.forEachIndexed { index, heightDp ->
+            segments.forEachIndexed { index, on ->
                 Box(
                     modifier = GlanceModifier
-                        .width(WidgetTokens.SPARK_BAR_WIDTH_DP.dp)
-                        .height(heightDp.dp)
-                        .background(palette.accent)
+                        .width(WidgetTokens.RANGE_SEGMENT_WIDTH_DP.dp)
+                        .height(WidgetTokens.RANGE_HEIGHT_DP.dp)
+                        .background(if (on) palette.accent else palette.emptyPill)
                         .cornerRadius(WidgetTokens.PILL_CORNER_DP.dp),
                 ) {}
-                if (index < heights.size - 1) {
-                    Spacer(GlanceModifier.width(WidgetTokens.SPARK_GAP_DP.dp))
+                if (index < segments.size - 1) {
+                    Spacer(GlanceModifier.width(WidgetTokens.RANGE_GAP_DP.dp))
                 }
             }
         }

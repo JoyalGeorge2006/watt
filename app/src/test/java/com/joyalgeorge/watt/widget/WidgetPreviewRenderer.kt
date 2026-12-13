@@ -22,7 +22,7 @@ object WidgetPreviewRenderer {
     const val DENSITY = 2.625f
 
     private val block = 0xFFF7D9E2.toInt()
-    private val on = 0xFF3A1420.toInt()
+    private val on0 = 0xFF3A1420.toInt()
     private val accent = 0xFF8C4A5F.toInt()
 
     /** The widget's real footprint, in dp, at each provider's cell size on a 5-column launcher. */
@@ -57,11 +57,12 @@ object WidgetPreviewRenderer {
         val pills = WidgetTokens.pillCount()
         val gapDp = WidgetTokens.tallyGapDp(content)
         val pillH = WidgetTokens.pillHeightDp(content)
-        val sparkline = WidgetTokens.showsSparkline(wDp, hDp)
+        val range = WidgetTokens.showsRange(wDp, hDp)
+        val tally = WidgetTokens.showsTally(hDp)
         val rung = if (sample.heroUnit.isEmpty()) {
             WidgetTokens.LADDER.last()
         } else {
-            WidgetTokens.heroRung(content, tall, sparkline)
+            WidgetTokens.heroRung(content, tall, range)
         }
 
         // the block
@@ -81,25 +82,25 @@ object WidgetPreviewRenderer {
         val filled = WidgetTokens.filledPills(sample.fraction)
         val gap = px(gapDp).toFloat()
         val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        repeat(pills) { i ->
+        if (tally) repeat(pills) { i ->
             val bottom = top + contentH - i * (px(pillH) + gap)
-            val isOn = i >= pills - filled
-            pillPaint.color = if (isOn) accent else blend(on, block, 0.40f)
+            val isOn = i < filled
+            pillPaint.color = if (isOn) accent else blend(on0, block, 0.40f)
             canvas.drawRoundRect(
                 RectF(tallyX, bottom - px(pillH), tallyX + tallyW, bottom),
                 tallyW / 2f, tallyW / 2f, pillPaint,
             )
         }
 
-        val statePaint = textPaint(WidgetTokens.STATE_SIZE_SP, density, blend(on, block, 0.70f), bold = true)
-        val ratePaint = textPaint(WidgetTokens.RATE_SIZE_SP, density, blend(on, block, 0.70f), bold = false)
+        val statePaint = textPaint(WidgetTokens.STATE_SIZE_SP, density, blend(on0, block, 0.70f), bold = true)
+        val ratePaint = textPaint(WidgetTokens.RATE_SIZE_SP, density, blend(on0, block, 0.70f), bold = false)
 
         // the hero: the figure and its unit on one baseline
-        val heroPaint = textPaint(rung.sizeSp, density, on, bold = false, medium = true)
-        val unitPaint = textPaint(WidgetTokens.UNIT_SIZE_SP, density, on, bold = true)
+        val heroPaint = textPaint(rung.sizeSp, density, on0, bold = false, medium = true)
+        val unitPaint = textPaint(WidgetTokens.UNIT_SIZE_SP, density, on0, bold = true)
         val stateH = if (tall) px(WidgetTokens.STATE_LINE_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
         val rateH = if (tall) px(WidgetTokens.RATE_LINE_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
-        val sparkH = if (sparkline) px(WidgetTokens.SPARK_HEIGHT_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
+        val sparkH = if (range) px(WidgetTokens.RANGE_HEIGHT_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
         val bandTop = top + stateH
         val bandBottom = top + contentH - rateH - sparkH
         val lineH = px(rung.lineDp).toFloat()
@@ -116,19 +117,18 @@ object WidgetPreviewRenderer {
             canvas.drawText(sample.heroUnit, unitX, baseline, unitPaint)
         }
 
-        if (sparkline) {
-            val heights = WidgetTokens.sparkHeights(sample.history)
-            val sparkBottom = top + contentH - rateH
-            if (heights.size < 2) {
-                canvas.drawText("no 1h history", left, sparkBottom - px(6), ratePaint)
+        if (range) {
+            val segments = WidgetTokens.rangeSegments(sample.history)
+            val stripBottom = top + contentH - rateH
+            if (segments.isEmpty()) {
+                canvas.drawText("no 1h history", left, stripBottom - px(2), ratePaint)
             } else {
-                heights.forEachIndexed { i, barDp ->
-                    val bx = left + i * px(WidgetTokens.SPARK_BAR_WIDTH_DP + WidgetTokens.SPARK_GAP_DP)
-                    val bh = px(barDp).toFloat()
-                    pillPaint.color = accent
+                segments.forEachIndexed { i, on ->
+                    val bx = left + i * px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP + WidgetTokens.RANGE_GAP_DP)
+                    pillPaint.color = if (on) accent else blend(on0, block, 0.40f)
                     canvas.drawRoundRect(
-                        RectF(bx, sparkBottom - bh, bx + px(WidgetTokens.SPARK_BAR_WIDTH_DP), sparkBottom),
-                        px(WidgetTokens.SPARK_BAR_WIDTH_DP) / 2f, px(WidgetTokens.SPARK_BAR_WIDTH_DP) / 2f,
+                        RectF(bx, stripBottom - px(WidgetTokens.RANGE_HEIGHT_DP), bx + px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP), stripBottom),
+                        px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP) / 2f, px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP) / 2f,
                         pillPaint,
                     )
                 }
@@ -154,10 +154,11 @@ object WidgetPreviewRenderer {
             )
             if (fits) {
                 val shown = tracked(sample.stateMark.uppercase())
-                val textW = statePaint.measureText(shown)
-                val x = tallyX - px(WidgetTokens.SPACE_4_DP) - textW
-                val y = baseline - px(WidgetTokens.STATE_LINE_DP) / 2f - px(2)
-                canvas.drawText(shown, x, y, statePaint)
+                val textW = maxOf(statePaint.measureText(shown), ratePaint.measureText(sample.mark))
+                val x = (if (tally) tallyX else w - px(pad)) - px(WidgetTokens.SPACE_4_DP) - textW
+                val mid = top + contentH / 2f
+                canvas.drawText(shown, x, mid - px(3), statePaint)
+                canvas.drawText(sample.mark, x, mid + px(WidgetTokens.RATE_LINE_DP), ratePaint)
             }
         }
         return bitmap

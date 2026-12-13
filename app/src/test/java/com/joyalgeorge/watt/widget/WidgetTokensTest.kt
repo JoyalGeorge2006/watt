@@ -45,7 +45,7 @@ class WidgetTokensTest {
         assertEquals(45f, WidgetTokens.heroRung(56, tall = false).sizeSp)
         // 2-row with the sparkline: 139dp of content less the marks and the sparkline still leaves room
         assertEquals("Display Large", WidgetTokens.heroRung(139, tall = true).name)
-        assertEquals("Display Large", WidgetTokens.heroRung(139, tall = true, sparkline = true).name)
+        assertEquals("Display Large", WidgetTokens.heroRung(139, tall = true, range = true).name)
     }
 
     @Test
@@ -58,25 +58,31 @@ class WidgetTokensTest {
     }
 
     @Test
-    fun `the sparkline is on a fixed scale, so a small wobble stays small`() {
-        val full = WidgetTokens.sparkHeights(listOf(100))
-        val half = WidgetTokens.sparkHeights(listOf(50))
-        val small = WidgetTokens.sparkHeights(listOf(98, 100, 99))
-        assertEquals(WidgetTokens.SPARK_HEIGHT_DP, full.single())
-        assertEquals(WidgetTokens.SPARK_HEIGHT_DP / 2, half.single())
-        // a two point wobble must not be stretched to the full height
-        assertTrue("wobble drew $small", small.all { it > WidgetTokens.SPARK_HEIGHT_DP * 0.9 })
-        // and nothing measured is nothing drawn, not a flat line
-        assertTrue(WidgetTokens.sparkHeights(emptyList()).isEmpty())
-        // a zero reading still draws a hairline so the run stays continuous
-        assertEquals(1, WidgetTokens.sparkHeights(listOf(0)).single())
+    fun `the hour is drawn as a span on a fixed scale, not a bar per reading`() {
+        // a six point drift near the top of the scale marks a short run near the top, not a cliff
+        val gentle = WidgetTokens.rangeSegments(listOf(95, 94, 93, 92, 91, 90, 89))
+        val marked = gentle.count { it }
+        assertTrue("marked $marked of ${gentle.size}", marked in 1..4)
+        // and the run sits at the top of the scale, not in the middle
+        assertFalse(gentle.first())
+        assertTrue(gentle.last())
+        // a fall from full to empty marks the whole scale
+        assertEquals(WidgetTokens.RANGE_SEGMENTS, WidgetTokens.rangeSegments(listOf(100, 0)).count { it })
+        // nothing measured is nothing drawn, not a flat line
+        assertTrue(WidgetTokens.rangeSegments(emptyList()).isEmpty())
     }
 
     @Test
-    fun `the sparkline appears only where the width carries twelve bars`() {
-        assertTrue(WidgetTokens.showsSparkline(widthDp = 363, heightDp = 171))
-        assertFalse(WidgetTokens.showsSparkline(widthDp = 171, heightDp = 171))
-        assertFalse(WidgetTokens.showsSparkline(widthDp = 363, heightDp = 80))
+    fun `the level column appears only where its pills are legible`() {
+        assertFalse(WidgetTokens.showsTally(80))    // 4dp pills at the 2x1: the column is dropped
+        assertTrue(WidgetTokens.showsTally(171))
+    }
+
+    @Test
+    fun `the span appears only where the width carries it`() {
+        assertTrue(WidgetTokens.showsRange(widthDp = 363, heightDp = 171))
+        assertFalse(WidgetTokens.showsRange(widthDp = 171, heightDp = 171))
+        assertFalse(WidgetTokens.showsRange(widthDp = 363, heightDp = 80))
     }
 
     @Test

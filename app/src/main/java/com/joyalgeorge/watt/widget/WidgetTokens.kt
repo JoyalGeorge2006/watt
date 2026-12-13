@@ -62,14 +62,19 @@ object WidgetTokens {
     /** A pill thinner than this stops reading as a shape; [tallyIsLegible] says so rather than hiding it. */
     const val MIN_PILL_DP = 6
 
-    // ---- the level over time: a sparkline on a fixed 0..100 scale
-    const val SPARK_BARS = 12
-    const val SPARK_BAR_WIDTH_DP = 6
-    const val SPARK_GAP_DP = 2
-    const val SPARK_HEIGHT_DP = 24
+    // ---- the level over the last hour: a span marked on a fixed 0..100 scale
+    //
+    // Not a bar per reading: on a fixed 0..100 scale an ordinary hour of drain is a handful of
+    // points, so every bar comes out the same height and the element reads as broken. The span the
+    // hour actually covered, drawn on the whole scale, is honest at this size and still shows how
+    // little it moved.
+    const val RANGE_SEGMENTS = 20
+    const val RANGE_SEGMENT_WIDTH_DP = 4
+    const val RANGE_GAP_DP = 1
+    const val RANGE_HEIGHT_DP = 6
 
-    /** The sparkline needs this much content width before it earns a place. */
-    const val SPARK_MIN_WIDTH_DP = 200
+    /** The span needs this much content width before it earns a place. */
+    const val RANGE_MIN_WIDTH_DP = 200
 
     data class Rung(val name: String, val sizeSp: Float, val lineDp: Int)
 
@@ -102,6 +107,13 @@ object WidgetTokens {
     fun tallyIsLegible(contentHeightDp: Int): Boolean = pillHeightDp(contentHeightDp) >= MIN_PILL_DP
 
     /**
+     * Whether this box carries the level column at all. Below a legible pill height the column is
+     * dropped and the figure keeps the space: ten marks that read as texture are worse than no
+     * marks, and a narrow size showing less than a wide one is the right way round.
+     */
+    fun showsTally(heightDp: Int): Boolean = tallyIsLegible(contentHeightDp(heightDp))
+
+    /**
      * How many pills the level fills. The tally quantises by design, so 89% shows as nine of ten:
      * the exact figure is in the app, and the widget shows a shape you can read at a glance.
      */
@@ -116,13 +128,13 @@ object WidgetTokens {
      * for the state mark, the rate mark and, where it appears, the sparkline. Height decides; width
      * is left to the text itself, because a widget cannot measure text before it is laid out.
      */
-    fun heroRung(contentHeightDp: Int, tall: Boolean, sparkline: Boolean = false): Rung {
+    fun heroRung(contentHeightDp: Int, tall: Boolean, range: Boolean = false): Rung {
         val marks = if (tall) {
             (STATE_LINE_DP + SPACE_1_DP) + (RATE_LINE_DP + SPACE_1_DP)
         } else {
             0
         }
-        val spark = if (sparkline) SPARK_HEIGHT_DP + SPACE_1_DP else 0
+        val spark = if (range) RANGE_HEIGHT_DP + SPACE_1_DP else 0
         return LADDER.firstOrNull { it.lineDp + marks + spark <= contentHeightDp } ?: LADDER.last()
     }
 
@@ -131,21 +143,24 @@ object WidgetTokens {
      * That is what the wide 2-row size earns its width with; the square has the height but not the
      * room, and shows the same facts without it.
      */
-    fun showsSparkline(widthDp: Int, heightDp: Int): Boolean =
-        isTall(heightDp) && (widthDp - 2 * paddingDp(heightDp)) >= SPARK_MIN_WIDTH_DP
+    fun showsRange(widthDp: Int, heightDp: Int): Boolean =
+        isTall(heightDp) && (widthDp - 2 * paddingDp(heightDp)) >= RANGE_MIN_WIDTH_DP
 
     /**
-     * Bar heights in dp for a level history, on a fixed 0 to 100 scale.
+     * Which of the scale's segments the last hour covered, on a fixed 0 to 100 scale.
      *
-     * Fixed, never normalised to the window: a battery that wobbled two points must not draw the
-     * same cliff as one that fell forty. An empty reading maps to the smallest drawable bar so the
-     * line stays continuous, and a missing history returns nothing at all rather than a flat line.
+     * Never normalised to the window: a battery that moved two points must draw a short span, not
+     * the whole strip. Empty history draws nothing, so the widget can say so instead of drawing a
+     * flat line.
      */
-    fun sparkHeights(history: List<Int>): List<Int> {
+    fun rangeSegments(history: List<Int>): List<Boolean> {
         if (history.isEmpty()) return emptyList()
-        return history.map { level ->
-            val clamped = level.coerceIn(0, 100)
-            ((clamped / 100f) * SPARK_HEIGHT_DP).toInt().coerceAtLeast(1)
+        val low = history.min().coerceIn(0, 100)
+        val high = history.max().coerceIn(0, 100)
+        return (0 until RANGE_SEGMENTS).map { i ->
+            val from = i * 100 / RANGE_SEGMENTS
+            val to = (i + 1) * 100 / RANGE_SEGMENTS
+            to > low && from <= high
         }
     }
 
