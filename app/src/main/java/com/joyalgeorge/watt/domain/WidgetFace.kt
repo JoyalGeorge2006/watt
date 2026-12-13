@@ -56,7 +56,7 @@ object WidgetFaces {
             // page behind it, so the reason has to be here or nowhere.
             return WidgetFace(
                 headline = null,
-                state = "First reading after one full discharge",
+                state = "Waiting for one full discharge",
                 fraction = null,
                 staleness = WidgetStaleness.NOTHING,
             )

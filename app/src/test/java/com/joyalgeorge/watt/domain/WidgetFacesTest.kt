@@ -54,7 +54,7 @@ class WidgetFacesTest {
         val f = face(level = null, timeLeftMin = null, lastSampleTs = null)
         assertNull(f.headline)
         assertEquals("Not measured", "Not measured")
-        assertEquals("First reading after one full discharge", f.state)
+        assertEquals("Waiting for one full discharge", f.state)
         assertNull(f.fraction)
         assertEquals(WidgetStaleness.NOTHING, f.staleness)
     }

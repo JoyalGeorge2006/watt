@@ -68,6 +68,7 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
         val colors = GlanceTheme.colors
         val compact = size == WidgetSize.SMALL || size == WidgetSize.WIDE
         Column(
+            verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically,
             modifier = GlanceModifier
                 .then(if (compact) GlanceModifier.fillMaxWidth() else GlanceModifier.fillMaxSize())
                 .background(colors.surface)
@@ -101,16 +102,26 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
                 )
                 face.state?.let {
                     Spacer(GlanceModifier.height(2.dp))
-                    Text(text = it, style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp))
+                    Text(
+                        text = it,
+                        style = TextStyle(
+                            color = colors.onSurfaceVariant,
+                            fontSize = if (compact) 10.sp else 11.sp,
+                        ),
+                    )
                 }
-                Spacer(GlanceModifier.height(8.dp))
-                Bar(
-                    fillWidth = 0.dp,
-                    trackWidth = innerWidth(box.width, padH),
-                    height = 4.dp,
-                    fill = colors.primary,
-                    track = colors.surfaceVariant,
-                )
+                // The short sizes have no room for a track under the reason, and a track at zero
+                // would read as "0% left" anyway. The tall sizes keep it, at the bottom of the face.
+                if (!compact) {
+                    Spacer(GlanceModifier.height(8.dp))
+                    Bar(
+                        fillWidth = 0.dp,
+                        trackWidth = innerWidth(box.width, padH),
+                        height = 4.dp,
+                        fill = colors.primary,
+                        track = colors.surfaceVariant,
+                    )
+                }
             } else {
                 Text(
                     text = face.headline,
@@ -139,8 +150,6 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
                         style = TextStyle(color = colors.onSurfaceVariant, fontSize = 11.sp),
                     )
                 }
-                // On the tall sizes the bar sits at the bottom, so the face is not top-heavy.
-                if (!compact) Spacer(GlanceModifier.defaultWeight())
                 Spacer(GlanceModifier.height(8.dp))
                 val inner = innerWidth(box.width, padH)
                 val widths = WidgetBar.widths(face.fraction, inner.value)
