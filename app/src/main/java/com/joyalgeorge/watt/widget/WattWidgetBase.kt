@@ -92,14 +92,13 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
         val content = WidgetTokens.contentHeightDp(heightDp)
         val pillHeight = WidgetTokens.pillHeightDp(content)
         val gap = WidgetTokens.tallyGapDp(content)
-        val range = WidgetTokens.showsRange(widthDp, heightDp)
         val tally = WidgetTokens.showsTally(heightDp)
         // Nothing measured is a sentence, not a figure, so it takes the smallest rung rather than
         // overflowing the block at display size.
         val rung = if (face.heroUnit == null) {
             WidgetTokens.LADDER.last()
         } else {
-            WidgetTokens.heroRung(content, tall, range)
+            WidgetTokens.heroRung(content, tall)
         }
 
         // The state mark rides the trailing edge beside the level on the 1-row class, and above the
@@ -129,11 +128,12 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
                     Spacer(GlanceModifier.defaultWeight())
                     Hero(face, rung, palette.on)
                     Spacer(GlanceModifier.defaultWeight())
-                    if (range) {
-                        RangeStrip(face.history, palette)
-                        Spacer(GlanceModifier.height(WidgetTokens.SPACE_1_DP.dp))
-                    }
-                    Mark(face.mark, palette.rateMark, WidgetTokens.RATE_SIZE_SP, tracked = false)
+                    Mark(
+                        face.mark,
+                        palette.rateMark,
+                        WidgetTokens.rateSizeSp(widthDp - 2 * pad),
+                        tracked = false,
+                    )
                 } else {
                     Spacer(GlanceModifier.defaultWeight())
                     Hero(face, rung, palette.on)
@@ -144,7 +144,6 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
                 Spacer(GlanceModifier.width(WidgetTokens.SPACE_4_DP.dp))
                 Column(verticalAlignment = Alignment.CenterVertically) {
                     Mark(face.stateMark, palette.stateMark, WidgetTokens.STATE_SIZE_SP, tracked = true)
-                    Mark(face.mark, palette.rateMark, WidgetTokens.RATE_SIZE_SP, tracked = false)
                 }
             }
             if (tally) {
@@ -213,48 +212,6 @@ abstract class WattWidgetBase(private val size: WidgetSize) : GlanceAppWidget() 
             ),
             maxLines = 1,
         )
-    }
-
-    /**
-     * The level over the last hour, as the span it actually covered on a fixed 0 to 100 scale.
-     *
-     * Not one bar per reading: an ordinary hour of drain is a handful of points, so every bar comes
-     * out the same height and the element reads as broken. A short accent run near the top of the
-     * scale says the truth at a glance: it moved a little, and it is still high. With no hour of
-     * history it says so rather than drawing a flat line.
-     */
-    @Composable
-    private fun RangeStrip(history: List<Int>, palette: WidgetColors.Palette) {
-        val segments = WidgetTokens.rangeSegments(history)
-        if (segments.isEmpty()) {
-            Text(
-                text = "no 1h history",
-                style = TextStyle(
-                    color = palette.rateMark,
-                    fontSize = WidgetTokens.RATE_SIZE_SP.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-            )
-            return
-        }
-        Row(
-            modifier = GlanceModifier.height(WidgetTokens.RANGE_HEIGHT_DP.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            segments.forEachIndexed { index, on ->
-                Box(
-                    modifier = GlanceModifier
-                        .width(WidgetTokens.RANGE_SEGMENT_WIDTH_DP.dp)
-                        .height(WidgetTokens.RANGE_HEIGHT_DP.dp)
-                        .background(if (on) palette.accent else palette.emptyPill)
-                        .cornerRadius(WidgetTokens.PILL_CORNER_DP.dp),
-                ) {}
-                if (index < segments.size - 1) {
-                    Spacer(GlanceModifier.width(WidgetTokens.RANGE_GAP_DP.dp))
-                }
-            }
-        }
     }
 
     /**

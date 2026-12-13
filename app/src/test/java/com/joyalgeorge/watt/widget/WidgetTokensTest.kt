@@ -45,7 +45,6 @@ class WidgetTokensTest {
         assertEquals(45f, WidgetTokens.heroRung(56, tall = false).sizeSp)
         // 2-row with the sparkline: 139dp of content less the marks and the sparkline still leaves room
         assertEquals("Display Large", WidgetTokens.heroRung(139, tall = true).name)
-        assertEquals("Display Large", WidgetTokens.heroRung(139, tall = true, range = true).name)
     }
 
     @Test
@@ -58,31 +57,16 @@ class WidgetTokensTest {
     }
 
     @Test
-    fun `the hour is drawn as a span on a fixed scale, not a bar per reading`() {
-        // a six point drift near the top of the scale marks a short run near the top, not a cliff
-        val gentle = WidgetTokens.rangeSegments(listOf(95, 94, 93, 92, 91, 90, 89))
-        val marked = gentle.count { it }
-        assertTrue("marked $marked of ${gentle.size}", marked in 1..4)
-        // and the run sits at the top of the scale, not in the middle
-        assertFalse(gentle.first())
-        assertTrue(gentle.last())
-        // a fall from full to empty marks the whole scale
-        assertEquals(WidgetTokens.RANGE_SEGMENTS, WidgetTokens.rangeSegments(listOf(100, 0)).count { it })
-        // nothing measured is nothing drawn, not a flat line
-        assertTrue(WidgetTokens.rangeSegments(emptyList()).isEmpty())
-    }
-
-    @Test
     fun `the level column appears only where its pills are legible`() {
         assertFalse(WidgetTokens.showsTally(80))    // 4dp pills at the 2x1: the column is dropped
         assertTrue(WidgetTokens.showsTally(171))
     }
 
     @Test
-    fun `the span appears only where the width carries it`() {
-        assertTrue(WidgetTokens.showsRange(widthDp = 363, heightDp = 171))
-        assertFalse(WidgetTokens.showsRange(widthDp = 171, heightDp = 171))
-        assertFalse(WidgetTokens.showsRange(widthDp = 363, heightDp = 80))
+    fun `the rate steps up one size only where the width pays for it`() {
+        assertEquals(WidgetTokens.RATE_MEDIUM_SIZE_SP, WidgetTokens.rateSizeSp(331))
+        assertEquals(WidgetTokens.RATE_SIZE_SP, WidgetTokens.rateSizeSp(139))
+        assertEquals(WidgetTokens.RATE_MEDIUM_LINE_DP, WidgetTokens.rateLineDp(331))
     }
 
     @Test

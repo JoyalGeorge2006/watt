@@ -65,7 +65,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
-                it.maxHeapSize = "448m"
+                it.maxHeapSize = "320m"
             }
         }
     }

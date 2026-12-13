@@ -62,19 +62,21 @@ object WidgetTokens {
     /** A pill thinner than this stops reading as a shape; [tallyIsLegible] says so rather than hiding it. */
     const val MIN_PILL_DP = 6
 
-    // ---- the level over the last hour: a span marked on a fixed 0..100 scale
+    // ---- the rate mark
     //
-    // Not a bar per reading: on a fixed 0..100 scale an ordinary hour of drain is a handful of
-    // points, so every bar comes out the same height and the element reads as broken. The span the
-    // hour actually covered, drawn on the whole scale, is honest at this size and still shows how
-    // little it moved.
-    const val RANGE_SEGMENTS = 20
-    const val RANGE_SEGMENT_WIDTH_DP = 4
-    const val RANGE_GAP_DP = 1
-    const val RANGE_HEIGHT_DP = 6
+    // There is no hour element: the rate line already states the hour and the reading it was
+    // measured from, and a second dotted or shallow element on the same surface as the level
+    // column said the same thing twice in a different shape. What the wide 2-row size gains
+    // instead is a rate set one step larger, which is a visible gain only width can pay for.
+    const val RATE_MEDIUM_SIZE_SP = 14f
+    const val RATE_MEDIUM_LINE_DP = 20
 
-    /** The span needs this much content width before it earns a place. */
-    const val RANGE_MIN_WIDTH_DP = 200
+    /** The rate mark takes Body Medium where the width carries it, Body Small elsewhere. */
+    fun rateSizeSp(contentWidthDp: Int): Float =
+        if (contentWidthDp >= 300) RATE_MEDIUM_SIZE_SP else RATE_SIZE_SP
+
+    fun rateLineDp(contentWidthDp: Int): Int =
+        if (contentWidthDp >= 300) RATE_MEDIUM_LINE_DP else RATE_LINE_DP
 
     data class Rung(val name: String, val sizeSp: Float, val lineDp: Int)
 
@@ -128,41 +130,16 @@ object WidgetTokens {
      * for the state mark, the rate mark and, where it appears, the sparkline. Height decides; width
      * is left to the text itself, because a widget cannot measure text before it is laid out.
      */
-    fun heroRung(contentHeightDp: Int, tall: Boolean, range: Boolean = false): Rung {
+    fun heroRung(contentHeightDp: Int, tall: Boolean): Rung {
         val marks = if (tall) {
             (STATE_LINE_DP + SPACE_1_DP) + (RATE_LINE_DP + SPACE_1_DP)
         } else {
             0
         }
-        val spark = if (range) RANGE_HEIGHT_DP + SPACE_1_DP else 0
-        return LADDER.firstOrNull { it.lineDp + marks + spark <= contentHeightDp } ?: LADDER.last()
+        return LADDER.firstOrNull { it.lineDp + marks <= contentHeightDp } ?: LADDER.last()
     }
 
-    /**
-     * The sparkline appears only where the width can carry twelve bars beside the level column.
-     * That is what the wide 2-row size earns its width with; the square has the height but not the
-     * room, and shows the same facts without it.
-     */
-    fun showsRange(widthDp: Int, heightDp: Int): Boolean =
-        isTall(heightDp) && (widthDp - 2 * paddingDp(heightDp)) >= RANGE_MIN_WIDTH_DP
 
-    /**
-     * Which of the scale's segments the last hour covered, on a fixed 0 to 100 scale.
-     *
-     * Never normalised to the window: a battery that moved two points must draw a short span, not
-     * the whole strip. Empty history draws nothing, so the widget can say so instead of drawing a
-     * flat line.
-     */
-    fun rangeSegments(history: List<Int>): List<Boolean> {
-        if (history.isEmpty()) return emptyList()
-        val low = history.min().coerceIn(0, 100)
-        val high = history.max().coerceIn(0, 100)
-        return (0 until RANGE_SEGMENTS).map { i ->
-            val from = i * 100 / RANGE_SEGMENTS
-            val to = (i + 1) * 100 / RANGE_SEGMENTS
-            to > low && from <= high
-        }
-    }
 
     /**
      * How far the unit's baseline sits above the number's when both boxes are bottom-aligned, in dp.

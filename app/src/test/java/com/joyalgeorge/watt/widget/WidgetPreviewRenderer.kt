@@ -57,12 +57,11 @@ object WidgetPreviewRenderer {
         val pills = WidgetTokens.pillCount()
         val gapDp = WidgetTokens.tallyGapDp(content)
         val pillH = WidgetTokens.pillHeightDp(content)
-        val range = WidgetTokens.showsRange(wDp, hDp)
         val tally = WidgetTokens.showsTally(hDp)
         val rung = if (sample.heroUnit.isEmpty()) {
             WidgetTokens.LADDER.last()
         } else {
-            WidgetTokens.heroRung(content, tall, range)
+            WidgetTokens.heroRung(content, tall)
         }
 
         // the block
@@ -93,14 +92,14 @@ object WidgetPreviewRenderer {
         }
 
         val statePaint = textPaint(WidgetTokens.STATE_SIZE_SP, density, blend(on0, block, 0.70f), bold = true)
-        val ratePaint = textPaint(WidgetTokens.RATE_SIZE_SP, density, blend(on0, block, 0.70f), bold = false)
+        val ratePaint = textPaint(WidgetTokens.rateSizeSp(wDp - 2 * pad), density, blend(on0, block, 0.70f), bold = false)
 
         // the hero: the figure and its unit on one baseline
         val heroPaint = textPaint(rung.sizeSp, density, on0, bold = false, medium = true)
         val unitPaint = textPaint(WidgetTokens.UNIT_SIZE_SP, density, on0, bold = true)
         val stateH = if (tall) px(WidgetTokens.STATE_LINE_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
         val rateH = if (tall) px(WidgetTokens.RATE_LINE_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
-        val sparkH = if (range) px(WidgetTokens.RANGE_HEIGHT_DP + WidgetTokens.SPACE_1_DP).toFloat() else 0f
+        val sparkH = 0f
         val bandTop = top + stateH
         val bandBottom = top + contentH - rateH - sparkH
         val lineH = px(rung.lineDp).toFloat()
@@ -115,24 +114,6 @@ object WidgetPreviewRenderer {
         if (sample.heroUnit.isNotEmpty()) {
             val unitX = left + heroPaint.measureText(sample.heroValue) + px(WidgetTokens.SPACE_1_DP)
             canvas.drawText(sample.heroUnit, unitX, baseline, unitPaint)
-        }
-
-        if (range) {
-            val segments = WidgetTokens.rangeSegments(sample.history)
-            val stripBottom = top + contentH - rateH
-            if (segments.isEmpty()) {
-                canvas.drawText("no 1h history", left, stripBottom - px(2), ratePaint)
-            } else {
-                segments.forEachIndexed { i, on ->
-                    val bx = left + i * px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP + WidgetTokens.RANGE_GAP_DP)
-                    pillPaint.color = if (on) accent else blend(on0, block, 0.40f)
-                    canvas.drawRoundRect(
-                        RectF(bx, stripBottom - px(WidgetTokens.RANGE_HEIGHT_DP), bx + px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP), stripBottom),
-                        px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP) / 2f, px(WidgetTokens.RANGE_SEGMENT_WIDTH_DP) / 2f,
-                        pillPaint,
-                    )
-                }
-            }
         }
 
         if (tall) {
